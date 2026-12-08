@@ -1,0 +1,46 @@
+name: Auto Update Data PDRB
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'excel/**'
+      - 'scripts/convert_pdrb.py'
+      - '.github/workflows/update-data.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-json:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install pandas openpyxl
+
+      - name: Convert Excel to JSON
+        run: |
+          python scripts/convert_pdrb.py
+
+      - name: Commit & Push updated JSON
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add docs/data/ data/
+          if ! git diff --staged --quiet; then
+            git commit -m "Auto-update JSON PDRB dari file Excel"
+            git push
+          else
+            echo "Tidak ada perubahan pada file JSON."
+          fi
