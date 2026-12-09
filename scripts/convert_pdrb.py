@@ -69,13 +69,20 @@ def parse_table(raw_rows):
     for r in raw_rows[2:]:
         padded = r + [None] * (len(hdr) - len(r))
         cat = str(padded[0]).strip()
-        vals = {str(hdr[i]).strip(): padded[i] for i in range(1, len(hdr))}
+        vals = {str(hdr[i]).strip(): padded[i] if isinstance(padded[i], (int, float)) else None for i in range(1, len(hdr))}
         if "P D R B" in cat.upper() or cat.upper() == "PDRB":
             out["TOTAL"] = vals
         else:
             num = int(cat.split(".")[0])
             out[num] = vals
     return out, [str(h).strip() for h in hdr[1:]]
+
+def match_sector_idx(name: str):
+    prefix = name.split(".")[0].strip()
+    for idx, full_name in SECTOR_MAP.items():
+        if full_name.split(".")[0].strip() == prefix:
+            return idx
+    return None
 
 def main():
     adhb_files = sorted(glob.glob("excel/*ADHB*.xlsx") + glob.glob("excel/*3.1*.xlsx"))
@@ -91,19 +98,41 @@ def main():
     data_dir = Path("docs/data")
     data_dir.mkdir(parents=True, exist_ok=True)
 
+    # 1. Muat seluruh data historis & sektor dari file provinsi_*.json yang sudah ada
     hist_map = {}
+    sec_adhk_map = {}
     existing_jsons = sorted(data_dir.glob("provinsi_*.json"))
     for jf in existing_jsons:
         try:
             content = json.loads(jf.read_text(encoding="utf-8"))
             for h in content.get("history", []):
                 hist_map[(int(h["tahun"]), h["triwulan"])] = dict(h)
+            p_info = content.get("period", {})
+            yr_f = int(p_info.get("year", 0))
+            q_f = p_info.get("quarter", "")
+            for i_fallback, s in enumerate(content.get("sectors", []), start=1):
+                s_idx = match_sector_idx(str(s.get("lapangan_usaha", ""))) or i_fallback
+                if s.get("adhk") is not None:
+                    sec_adhk_map[(yr_f, q_f, s_idx)] = float(s["adhk"])
         except Exception:
             pass
 
-    valid_qcols = [c for c in cols if len(c) == 6 and c[4] == "Q" and adhb_tbl["TOTAL"].get(c) is not None and adhk_tbl["TOTAL"].get(c) is not None]
+    valid_qcols = [
+        c for c in cols
+        if len(c) == 6 and c[4] == "Q"
+        and adhb_tbl["TOTAL"].get(c) is not None
+        and adhk_tbl["TOTAL"].get(c) is not None
+    ]
     valid_qcols.sort()
 
+    for qcol in valid_qcols:
+        yr = int(qcol[:4])
+        _, qname, _ = Q_INFO[qcol[4:]]
+        for idx in range(1, 18):
+            if adhk_tbl[idx].get(qcol) is not None:
+                sec_adhk_map[(yr, qname, idx)] = float(adhk_tbl[idx][qcol])
+
+    # 2. Hitung ulang history total Provinsi Riau
     for qcol in valid_qcols:
         yr = int(qcol[:4])
         qcode = qcol[4:]
@@ -140,36 +169,73 @@ def main():
         content["history"] = updated_history
         jf.write_text(json.dumps(content, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
+    # 3. Hitung Pertumbuhan (YoY, QoQ, C-to-C) & Source of Growth (SoG) per 17 Lapangan Usaha
     for qcol in valid_qcols:
         yr = int(qcol[:4])
         qcode = qcol[4:]
         qnum, qname, qshort = Q_INFO[qcode]
-        prev_qcol = f"{yr}Q{qnum-1}" if qnum > 1 else None
         tot_adhb = adhb_tbl["TOTAL"][qcol]
         tot_adhk = adhk_tbl["TOTAL"][qcol]
         h_entry = hist_map[(yr, qname)]
 
+        tot_prev_yoy = hist_map.get((yr - 1, qname), {}).get("adhk")
+        prev_q_key = (yr - 1, "Triwulan IV") if qnum == 1 else (yr, Q_NAMES[qnum - 2])
+        tot_prev_qoq = hist_map.get(prev_q_key, {}).get("adhk")
+        tot_prev_ctc_list = [hist_map.get((yr - 1, Q_NAMES[i - 1]), {}).get("adhk") for i in range(1, qnum + 1)]
+        tot_prev_ctc = sum(tot_prev_ctc_list) if all(tot_prev_ctc_list) else None
+
         sectors = []
+        sog_yoy, sog_qoq, sog_ctc = [], [], []
+
         for idx in range(1, 18):
+            sec_name = SECTOR_MAP[idx]
             s_adhb = adhb_tbl[idx][qcol]
             s_adhk = adhk_tbl[idx][qcol]
-            s_qoq = ((s_adhk / adhk_tbl[idx][prev_qcol]) - 1.0) * 100.0 if prev_qcol and adhk_tbl[idx].get(prev_qcol) else None
+
+            # YoY & SoG Y-on-Y
+            prev_s_yoy = sec_adhk_map.get((yr - 1, qname, idx))
+            s_yoy = ((s_adhk / prev_s_yoy) - 1.0) * 100.0 if prev_s_yoy else None
+            sg_yoy = ((s_adhk - prev_s_yoy) / tot_prev_yoy) * 100.0 if (prev_s_yoy is not None and tot_prev_yoy) else None
+
+            # QoQ & SoG Q-to-Q
+            prev_s_qoq = sec_adhk_map.get((prev_q_key[0], prev_q_key[1], idx))
+            s_qoq = ((s_adhk / prev_s_qoq) - 1.0) * 100.0 if prev_s_qoq else None
+            sg_qoq = ((s_adhk - prev_s_qoq) / tot_prev_qoq) * 100.0 if (prev_s_qoq is not None and tot_prev_qoq) else None
+
+            # C-to-C & SoG C-to-C
+            s_curr_list = [sec_adhk_map.get((yr, Q_NAMES[i - 1], idx)) for i in range(1, qnum + 1)]
+            s_prev_list = [sec_adhk_map.get((yr - 1, Q_NAMES[i - 1], idx)) for i in range(1, qnum + 1)]
+            if all(v is not None for v in s_curr_list) and all(v is not None for v in s_prev_list):
+                sum_curr = sum(s_curr_list)
+                sum_prev = sum(s_prev_list)
+                s_ctc = ((sum_curr / sum_prev) - 1.0) * 100.0 if sum_prev else None
+                sg_ctc = ((sum_curr - sum_prev) / tot_prev_ctc) * 100.0 if tot_prev_ctc else None
+            else:
+                s_ctc, sg_ctc = None, None
+
             sectors.append({
                 "id": 1500 + (qnum * 20) + idx,
                 "kode_wilayah": "1400",
                 "wilayah": "Provinsi Riau",
                 "tahun": yr,
                 "triwulan": qname,
-                "lapangan_usaha": SECTOR_MAP[idx],
+                "lapangan_usaha": sec_name,
                 "adhb": s_adhb,
                 "adhk": s_adhk,
                 "qnum": qnum,
-                "yoy": None,
+                "yoy": s_yoy,
                 "qoq": s_qoq,
-                "ctc": None,
+                "ctc": s_ctc,
                 "distribusi": (s_adhb / tot_adhb) * 100.0,
                 "distribusi_adhk": (s_adhk / tot_adhk) * 100.0
             })
+
+            if sg_yoy is not None:
+                sog_yoy.append({"lapangan_usaha": sec_name, "source_growth": sg_yoy})
+            if sg_qoq is not None:
+                sog_qoq.append({"lapangan_usaha": sec_name, "source_growth": sg_qoq})
+            if sg_ctc is not None:
+                sog_ctc.append({"lapangan_usaha": sec_name, "source_growth": sg_ctc})
 
         payload = {
             "period": {"year": yr, "quarter": qname, "label": f"{qshort} {yr}"},
@@ -182,13 +248,36 @@ def main():
             },
             "sectors": sectors,
             "history": updated_history,
-            "sog": {"Y-on-Y": [], "Q-to-Q": [], "C-to-C": []},
+            "sog": {
+                "Y-on-Y": sog_yoy,
+                "Q-to-Q": sog_qoq,
+                "C-to-C": sog_ctc
+            },
             "metric": "adhk"
         }
 
         out_file = data_dir / f"provinsi_{yr}_{qname.replace(' ', '_')}.json"
         out_file.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        print(f"Tersimpan: {out_file}")
+        print(f"Tersimpan lengkap (Pertumbuhan + SoG): {out_file}")
+
+    # 4. Otomatis perbarui docs/data/meta.json (periods & latest)
+    meta_path = data_dir / "meta.json"
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        periods = meta.get("periods", [])
+        existing_pairs = {(int(p["year"]), p["quarter"]) for p in periods}
+        for qcol in valid_qcols:
+            yr = int(qcol[:4])
+            qnum, qname, qshort = Q_INFO[qcol[4:]]
+            if (yr, qname) not in existing_pairs:
+                periods.append({"year": yr, "quarter": qname, "label": f"{qshort} {yr}"})
+                existing_pairs.add((yr, qname))
+        periods.sort(key=lambda p: (int(p["year"]), Q_ORDER.get(p["quarter"], 9)))
+        meta["periods"] = periods
+        if periods:
+            meta["latest"] = {"year": periods[-1]["year"], "quarter": periods[-1]["quarter"]}
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        print(f"Updated meta.json -> latest: {meta['latest']}")
 
 if __name__ == "__main__":
     main()
