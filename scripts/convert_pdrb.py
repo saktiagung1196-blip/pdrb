@@ -87,7 +87,6 @@ def detect_region_and_unit(raw_rows, filepath: str):
     title = str(raw_rows[0][0]) if raw_rows and raw_rows[0] else ""
     combined = f"{title} {Path(filepath).name}".upper()
     unit_mult = 1000.0 if ("MILYAR" in combined or "MILIAR" in combined) else 1.0
-    # Hapus seluruh spasi agar "S I A K" -> "SIAK" dan "D U M A I" -> "DUMAI" tetap terbaca
     compact = re.sub(r"\s+", "", combined)
     for key, info in REGION_ALIASES.items():
         if key.replace(" ", "") in compact:
@@ -124,6 +123,33 @@ def resolve_meta_kab_name(base_name: str, meta_kabs: list) -> str:
             return mk
     return base_name
 
+def rebuild_history_rates(hist_map: dict):
+    sorted_keys = sorted(hist_map.keys(), key=lambda x: (x[0], Q_ORDER[x[1]]))
+    out = []
+    for yr, qname in sorted_keys:
+        qnum = Q_ORDER[qname]
+        qshort = ["TW I", "TW II", "TW III", "TW IV"][qnum - 1]
+        entry = dict(hist_map[(yr, qname)])
+        tot_adhk = entry.get("adhk")
+        if tot_adhk is not None:
+            prev_yoy = hist_map.get((yr - 1, qname), {}).get("adhk")
+            if prev_yoy:
+                entry["yoy"] = ((tot_adhk / prev_yoy) - 1.0) * 100.0
+            prev_q_key = (yr - 1, "Triwulan IV") if qnum == 1 else (yr, Q_NAMES[qnum - 2])
+            prev_qoq = hist_map.get(prev_q_key, {}).get("adhk")
+            if prev_qoq:
+                entry["qoq"] = ((tot_adhk / prev_qoq) - 1.0) * 100.0
+            curr_list = [hist_map.get((yr, Q_NAMES[i - 1]), {}).get("adhk") for i in range(1, qnum + 1)]
+            prev_list = [hist_map.get((yr - 1, Q_NAMES[i - 1]), {}).get("adhk") for i in range(1, qnum + 1)]
+            if all(v is not None for v in curr_list) and all(v is not None for v in prev_list):
+                entry["ctc"] = ((sum(curr_list) / sum(prev_list)) - 1.0) * 100.0
+        entry["period"] = f"{qshort} {yr}"
+        entry["tahun"] = yr
+        entry["triwulan"] = qname
+        hist_map[(yr, qname)] = entry
+        out.append(entry)
+    return out
+
 def process_province(adhb_tbl, adhk_tbl, cols, data_dir: Path, all_periods_found: set):
     hist_map = {}
     sec_adhk_map = {}
@@ -152,41 +178,20 @@ def process_province(adhb_tbl, adhk_tbl, cols, data_dir: Path, all_periods_found
 
     for qcol in valid_qcols:
         yr = int(qcol[:4])
-        _, qname, _ = Q_INFO[qcol[4:]]
+        qnum, qname, qshort = Q_INFO[qcol[4:]]
         all_periods_found.add((yr, qname))
         for idx in range(1, 18):
             if adhk_tbl[idx].get(qcol) is not None:
                 sec_adhk_map[(yr, qname, idx)] = float(adhk_tbl[idx][qcol])
-
-    for qcol in valid_qcols:
-        yr = int(qcol[:4])
-        qnum, qname, qshort = Q_INFO[qcol[4:]]
-        tot_adhb = adhb_tbl["TOTAL"][qcol]
-        tot_adhk = adhk_tbl["TOTAL"][qcol]
-
-        prev_yoy = hist_map.get((yr - 1, qname), {}).get("adhk")
-        yoy = ((tot_adhk / prev_yoy) - 1.0) * 100.0 if prev_yoy else None
-
-        prev_q_key = (yr - 1, "Triwulan IV") if qnum == 1 else (yr, Q_NAMES[qnum - 2])
-        prev_qoq = hist_map.get(prev_q_key, {}).get("adhk")
-        qoq = ((tot_adhk / prev_qoq) - 1.0) * 100.0 if prev_qoq else None
-
-        curr_list = [adhk_tbl["TOTAL"].get(f"{yr}Q{i}") for i in range(1, qnum + 1)]
-        prev_list = [hist_map.get((yr - 1, Q_NAMES[i - 1]), {}).get("adhk") for i in range(1, qnum + 1)]
-        ctc = ((sum(curr_list) / sum(prev_list)) - 1.0) * 100.0 if all(curr_list) and all(prev_list) else None
-
         hist_map[(yr, qname)] = {
             "period": f"{qshort} {yr}",
             "tahun": yr,
             "triwulan": qname,
-            "adhb": tot_adhb,
-            "adhk": tot_adhk,
-            "yoy": yoy,
-            "qoq": qoq,
-            "ctc": ctc
+            "adhb": adhb_tbl["TOTAL"][qcol],
+            "adhk": adhk_tbl["TOTAL"][qcol],
         }
 
-    updated_history = [hist_map[k] for k in sorted(hist_map.keys(), key=lambda x: (x[0], Q_ORDER[x[1]]))]
+    updated_history = rebuild_history_rates(hist_map)
 
     for jf in existing_jsons:
         content = json.loads(jf.read_text(encoding="utf-8"))
@@ -259,9 +264,9 @@ def process_province(adhb_tbl, adhk_tbl, cols, data_dir: Path, all_periods_found
             "kpi": {
                 "adhb": tot_adhb,
                 "adhk": tot_adhk,
-                "yoy": h_entry["yoy"],
-                "qoq": h_entry["qoq"],
-                "ctc": h_entry["ctc"]
+                "yoy": h_entry.get("yoy"),
+                "qoq": h_entry.get("qoq"),
+                "ctc": h_entry.get("ctc")
             },
             "sectors": sectors,
             "history": updated_history,
@@ -272,20 +277,33 @@ def process_province(adhb_tbl, adhk_tbl, cols, data_dir: Path, all_periods_found
         out_file.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         print(f"[PROVINSI] Tersimpan: {out_file}")
 
-def process_kabkota(wilayah: str, kode_wil: str, adhb_tbl, adhk_tbl, cols, data_dir: Path, all_periods_found: set):
+def process_kabkota(base_wil: str, wilayah: str, kode_wil: str, adhb_tbl, adhk_tbl, cols, data_dir: Path, all_periods_found: set):
     w_clean = clean_region_filename(wilayah)
+    base_clean = clean_region_filename(base_wil)
     hist_map = {}
     sec_adhk_map = {}
-    existing_kab_jsons = sorted(data_dir.glob(f"kab_*_{w_clean}.json"))
+
+    existing_kab_jsons = sorted(set(
+        list(data_dir.glob(f"kab_*_{w_clean}.json")) +
+        list(data_dir.glob(f"kab_*_{base_clean}.json"))
+    ))
 
     for jf in existing_kab_jsons:
         try:
             content = json.loads(jf.read_text(encoding="utf-8"))
             for h in content.get("history", []):
-                hist_map[(int(h["tahun"]), h["triwulan"])] = dict(h)
+                yr_h = int(h["tahun"])
+                q_h = h["triwulan"]
+                if (yr_h, q_h) not in hist_map or h.get("adhk") is not None:
+                    hist_map[(yr_h, q_h)] = dict(h)
+
             p_info = content.get("period", {})
             yr_f = int(p_info.get("year", 0))
             q_f = p_info.get("quarter", "")
+            tot_adhk_f = content.get("kpi", {}).get("adhk")
+            if tot_adhk_f is not None and (yr_f, q_f) not in hist_map:
+                hist_map[(yr_f, q_f)] = {"tahun": yr_f, "triwulan": q_f, "adhk": float(tot_adhk_f), "adhb": content.get("kpi", {}).get("adhb")}
+
             cats = content.get("categories", {})
             for i_fb, s in enumerate(content.get("sectors", []), start=1):
                 s_idx = match_sector_idx(str(s.get("lapangan_usaha", ""))) or i_fb
@@ -295,6 +313,11 @@ def process_kabkota(wilayah: str, kode_wil: str, adhb_tbl, adhk_tbl, cols, data_
                 s_idx = match_sector_idx(str(s.get("lapangan_usaha", ""))) or i_fb
                 if s.get("nilai") is not None:
                     sec_adhk_map[(yr_f, q_f, s_idx)] = float(s["nilai"])
+            if tot_adhk_f is not None:
+                for i_fb, s in enumerate(cats.get("distribusi_adhk", []), start=1):
+                    s_idx = match_sector_idx(str(s.get("lapangan_usaha", ""))) or i_fb
+                    if (yr_f, q_f, s_idx) not in sec_adhk_map and s.get("nilai") is not None:
+                        sec_adhk_map[(yr_f, q_f, s_idx)] = (float(s["nilai"]) / 100.0) * float(tot_adhk_f)
         except Exception:
             pass
 
@@ -307,41 +330,20 @@ def process_kabkota(wilayah: str, kode_wil: str, adhb_tbl, adhk_tbl, cols, data_
 
     for qcol in valid_qcols:
         yr = int(qcol[:4])
-        _, qname, _ = Q_INFO[qcol[4:]]
+        qnum, qname, qshort = Q_INFO[qcol[4:]]
         all_periods_found.add((yr, qname))
         for idx in range(1, 18):
             if adhk_tbl[idx].get(qcol) is not None:
                 sec_adhk_map[(yr, qname, idx)] = float(adhk_tbl[idx][qcol])
-
-    for qcol in valid_qcols:
-        yr = int(qcol[:4])
-        qnum, qname, qshort = Q_INFO[qcol[4:]]
-        tot_adhb = adhb_tbl["TOTAL"][qcol]
-        tot_adhk = adhk_tbl["TOTAL"][qcol]
-
-        prev_yoy = hist_map.get((yr - 1, qname), {}).get("adhk")
-        yoy = ((tot_adhk / prev_yoy) - 1.0) * 100.0 if prev_yoy else None
-
-        prev_q_key = (yr - 1, "Triwulan IV") if qnum == 1 else (yr, Q_NAMES[qnum - 2])
-        prev_qoq = hist_map.get(prev_q_key, {}).get("adhk")
-        qoq = ((tot_adhk / prev_qoq) - 1.0) * 100.0 if prev_qoq else None
-
-        curr_list = [adhk_tbl["TOTAL"].get(f"{yr}Q{i}") for i in range(1, qnum + 1)]
-        prev_list = [hist_map.get((yr - 1, Q_NAMES[i - 1]), {}).get("adhk") for i in range(1, qnum + 1)]
-        ctc = ((sum(curr_list) / sum(prev_list)) - 1.0) * 100.0 if all(curr_list) and all(prev_list) else None
-
         hist_map[(yr, qname)] = {
             "period": f"{qshort} {yr}",
             "tahun": yr,
             "triwulan": qname,
-            "adhb": tot_adhb,
-            "adhk": tot_adhk,
-            "yoy": yoy,
-            "qoq": qoq,
-            "ctc": ctc
+            "adhb": adhb_tbl["TOTAL"][qcol],
+            "adhk": adhk_tbl["TOTAL"][qcol],
         }
 
-    updated_history = [hist_map[k] for k in sorted(hist_map.keys(), key=lambda x: (x[0], Q_ORDER[x[1]]))]
+    updated_history = rebuild_history_rates(hist_map)
 
     for jf in existing_kab_jsons:
         content = json.loads(jf.read_text(encoding="utf-8"))
@@ -422,9 +424,9 @@ def process_kabkota(wilayah: str, kode_wil: str, adhb_tbl, adhk_tbl, cols, data_
             "wilayah": wilayah,
             "adhb": tot_adhb,
             "adhk": tot_adhk,
-            "yoy": h_entry["yoy"],
-            "qoq": h_entry["qoq"],
-            "ctc": h_entry["ctc"],
+            "yoy": h_entry.get("yoy"),
+            "qoq": h_entry.get("qoq"),
+            "ctc": h_entry.get("ctc"),
             "kontribusi": 0.0
         }
         tot_12_adhb = sum(r.get("adhb", 0) or 0 for r in map_by_w.values())
@@ -454,9 +456,9 @@ def process_kabkota(wilayah: str, kode_wil: str, adhb_tbl, adhk_tbl, cols, data_
             "kpi": {
                 "adhb": tot_adhb,
                 "adhk": tot_adhk,
-                "yoy": h_entry["yoy"],
-                "qoq": h_entry["qoq"],
-                "ctc": h_entry["ctc"],
+                "yoy": h_entry.get("yoy"),
+                "qoq": h_entry.get("qoq"),
+                "ctc": h_entry.get("ctc"),
                 "contrib": contrib
             },
             "history": updated_history,
@@ -512,14 +514,14 @@ def main():
             up_name = Path(fp).name.upper()
             title_up = str(raw[0][0]).upper() if raw and raw[0] else ""
             if "ADHB" in up_name or "3.1" in up_name or "ADHB" in title_up:
-                grouped.setdefault((rtype, wilayah, kode_wil), {})["adhb"] = (tbl, cols)
+                grouped.setdefault((rtype, base_wil, wilayah, kode_wil), {})["adhb"] = (tbl, cols)
             elif "ADHK" in up_name or "3.2" in up_name or "ADHK" in title_up:
-                grouped.setdefault((rtype, wilayah, kode_wil), {})["adhk"] = (tbl, cols)
+                grouped.setdefault((rtype, base_wil, wilayah, kode_wil), {})["adhk"] = (tbl, cols)
         except Exception as e:
             print(f"Lewati {fp}: {e}")
 
     all_periods_found = set()
-    for (rtype, wilayah, kode_wil), pair in grouped.items():
+    for (rtype, base_wil, wilayah, kode_wil), pair in grouped.items():
         if "adhb" not in pair or "adhk" not in pair:
             print(f"Pasangan ADHB/ADHK belum lengkap untuk {wilayah}, dilewati.")
             continue
@@ -528,7 +530,7 @@ def main():
         if rtype == "PROV":
             process_province(adhb_tbl, adhk_tbl, cols, data_dir, all_periods_found)
         else:
-            process_kabkota(wilayah, kode_wil, adhb_tbl, adhk_tbl, cols, data_dir, all_periods_found)
+            process_kabkota(base_wil, wilayah, kode_wil, adhb_tbl, adhk_tbl, cols, data_dir, all_periods_found)
 
     if meta_path.exists() and all_periods_found:
         periods = meta.get("periods", [])
