@@ -87,8 +87,10 @@ def detect_region_and_unit(raw_rows, filepath: str):
     title = str(raw_rows[0][0]) if raw_rows and raw_rows[0] else ""
     combined = f"{title} {Path(filepath).name}".upper()
     unit_mult = 1000.0 if ("MILYAR" in combined or "MILIAR" in combined) else 1.0
+    # Hapus seluruh spasi agar "S I A K" -> "SIAK" dan "D U M A I" -> "DUMAI" tetap terbaca
+    compact = re.sub(r"\s+", "", combined)
     for key, info in REGION_ALIASES.items():
-        if key in combined:
+        if key.replace(" ", "") in compact:
             return info[0], info[1], info[2], unit_mult
     return None, None, None, unit_mult
 
