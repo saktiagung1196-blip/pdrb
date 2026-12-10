@@ -482,18 +482,140 @@ def process_kabkota(base_wil: str, wilayah: str, kode_wil: str, adhb_tbl, adhk_t
         out_kab.write_text(json.dumps(kab_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         print(f"[{wilayah}] Tersimpan: {out_kab}")
 
-        for other_kab in data_dir.glob(f"kab_{key_str}_*.json"):
-            if other_kab == out_kab:
-                continue
+def reconcile_all_existing_jsons(data_dir: Path, meta_kabs: list):
+    """Hitung ulang otomatis YoY, C-to-C, SoG, dan comparison dari JSON yang sudah ada di docs/data/ tanpa perlu upload ulang Excel."""
+    for base_key, (_, base_wil, kode_wil) in REGION_ALIASES.items():
+        if base_key == "RIAU":
+            continue
+        wilayah = resolve_meta_kab_name(base_wil, meta_kabs)
+        w_clean = clean_region_filename(wilayah)
+        base_clean = clean_region_filename(base_wil)
+
+        files_by_period = {}
+        for jf in sorted(set(list(data_dir.glob(f"kab_*_{w_clean}.json")) + list(data_dir.glob(f"kab_*_{base_clean}.json")))):
             try:
-                oc = json.loads(other_kab.read_text(encoding="utf-8"))
-                oc["comparison"] = comparison
-                ow = oc.get("wilayah")
-                if ow in map_by_w and "kpi" in oc:
-                    oc["kpi"]["contrib"] = map_by_w[ow]["kontribusi"]
-                other_kab.write_text(json.dumps(oc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+                c = json.loads(jf.read_text(encoding="utf-8"))
+                yr = int(c["period"]["year"])
+                qn = c["period"]["quarter"]
+                files_by_period[(yr, qn)] = (jf, c)
             except Exception:
                 pass
+
+        if not files_by_period:
+            continue
+
+        hist_map = {}
+        sec_adhk_map = {}
+        for (yr, qn), (_, c) in files_by_period.items():
+            kpi = c.get("kpi", {})
+            if kpi.get("adhk") is not None:
+                hist_map[(yr, qn)] = {
+                    "tahun": yr,
+                    "triwulan": qn,
+                    "adhb": kpi.get("adhb"),
+                    "adhk": float(kpi["adhk"]),
+                }
+            for i_fb, s in enumerate(c.get("sectors", []), start=1):
+                s_idx = match_sector_idx(str(s.get("lapangan_usaha", ""))) or i_fb
+                if s.get("adhk") is not None:
+                    sec_adhk_map[(yr, qn, s_idx)] = float(s["adhk"])
+
+        updated_history = rebuild_history_rates(hist_map)
+
+        for (yr, qn), (jf, c) in files_by_period.items():
+            qnum = Q_ORDER[qn]
+            h_entry = hist_map.get((yr, qn), {})
+            c["wilayah"] = wilayah
+            c["history"] = updated_history
+            c["kpi"]["yoy"] = h_entry.get("yoy")
+            c["kpi"]["qoq"] = h_entry.get("qoq")
+            c["kpi"]["ctc"] = h_entry.get("ctc")
+
+            tot_prev_yoy = hist_map.get((yr - 1, qn), {}).get("adhk")
+            prev_q_key = (yr - 1, "Triwulan IV") if qnum == 1 else (yr, Q_NAMES[qnum - 2])
+            tot_prev_qoq = hist_map.get(prev_q_key, {}).get("adhk")
+            tot_prev_ctc_list = [hist_map.get((yr - 1, Q_NAMES[i - 1]), {}).get("adhk") for i in range(1, qnum + 1)]
+            tot_prev_ctc = sum(tot_prev_ctc_list) if all(tot_prev_ctc_list) else None
+
+            cat_yoy, cat_qoq, cat_ctc = [], [], []
+            sog_yoy, sog_qoq, sog_ctc = [], [], []
+            for s in c.get("sectors", []):
+                sec_name = s["lapangan_usaha"]
+                s_idx = match_sector_idx(sec_name)
+                s_adhk = s.get("adhk")
+                if not s_idx or s_adhk is None:
+                    continue
+
+                prev_s_yoy = sec_adhk_map.get((yr - 1, qn, s_idx))
+                s_yoy = ((s_adhk / prev_s_yoy) - 1.0) * 100.0 if prev_s_yoy else None
+                sg_yoy = ((s_adhk - prev_s_yoy) / tot_prev_yoy) * 100.0 if (prev_s_yoy is not None and tot_prev_yoy) else None
+
+                prev_s_qoq = sec_adhk_map.get((prev_q_key[0], prev_q_key[1], s_idx))
+                s_qoq = ((s_adhk / prev_s_qoq) - 1.0) * 100.0 if prev_s_qoq else None
+                sg_qoq = ((s_adhk - prev_s_qoq) / tot_prev_qoq) * 100.0 if (prev_s_qoq is not None and tot_prev_qoq) else None
+
+                s_curr_list = [sec_adhk_map.get((yr, Q_NAMES[i - 1], s_idx)) for i in range(1, qnum + 1)]
+                s_prev_list = [sec_adhk_map.get((yr - 1, Q_NAMES[i - 1], s_idx)) for i in range(1, qnum + 1)]
+                if all(v is not None for v in s_curr_list) and all(v is not None for v in s_prev_list):
+                    sum_curr, sum_prev = sum(s_curr_list), sum(s_prev_list)
+                    s_ctc = ((sum_curr / sum_prev) - 1.0) * 100.0 if sum_prev else None
+                    sg_ctc = ((sum_curr - sum_prev) / tot_prev_ctc) * 100.0 if tot_prev_ctc else None
+                else:
+                    s_ctc, sg_ctc = None, None
+
+                s["yoy"], s["qoq"], s["ctc"] = s_yoy, s_qoq, s_ctc
+                if s_yoy is not None:
+                    cat_yoy.append({"lapangan_usaha": sec_name, "nilai": s_yoy})
+                if s_qoq is not None:
+                    cat_qoq.append({"lapangan_usaha": sec_name, "nilai": s_qoq})
+                if s_ctc is not None:
+                    cat_ctc.append({"lapangan_usaha": sec_name, "nilai": s_ctc})
+                if sg_yoy is not None:
+                    sog_yoy.append({"lapangan_usaha": sec_name, "source_growth": sg_yoy})
+                if sg_qoq is not None:
+                    sog_qoq.append({"lapangan_usaha": sec_name, "source_growth": sg_qoq})
+                if sg_ctc is not None:
+                    sog_ctc.append({"lapangan_usaha": sec_name, "source_growth": sg_ctc})
+
+            c.setdefault("categories", {})["yoy"] = cat_yoy
+            c["categories"]["qoq"] = cat_qoq
+            c["categories"]["ctc"] = cat_ctc
+            c["sog"] = {"Y-on-Y": sog_yoy, "Q-to-Q": sog_qoq, "C-to-C": sog_ctc}
+
+            target_path = data_dir / f"kab_{yr}_{qn.replace(' ', '_')}_{w_clean}.json"
+            target_path.write_text(json.dumps(c, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+            key_str = f"{yr}_{qn.replace(' ', '_')}"
+            map_file = data_dir / f"map_{key_str}.json"
+            if map_file.exists():
+                mrows = json.loads(map_file.read_text(encoding="utf-8"))
+                for mr in mrows:
+                    if base_wil.lower() in mr.get("wilayah", "").lower():
+                        mr["wilayah"] = wilayah
+                        mr["yoy"] = h_entry.get("yoy")
+                        mr["qoq"] = h_entry.get("qoq")
+                        mr["ctc"] = h_entry.get("ctc")
+                map_file.write_text(json.dumps(mrows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    # Sinkronkan kembali daftar comparison di seluruh kab_*.json per periode
+    for map_file in sorted(data_dir.glob("map_*.json")):
+        key_str = map_file.stem.replace("map_", "")
+        mrows = json.loads(map_file.read_text(encoding="utf-8"))
+        comp = [
+            {
+                "wilayah": r["wilayah"],
+                "adhb": (r.get("adhb") or 0) / 1000.0,
+                "adhk": (r.get("adhk") or 0) / 1000.0,
+                "yoy": r.get("yoy"),
+                "qoq": r.get("qoq"),
+                "ctc": r.get("ctc")
+            }
+            for r in mrows
+        ]
+        for kf in data_dir.glob(f"kab_{key_str}_*.json"):
+            kc = json.loads(kf.read_text(encoding="utf-8"))
+            kc["comparison"] = comp
+            kf.write_text(json.dumps(kc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 def main():
     data_dir = Path("docs/data")
@@ -531,6 +653,9 @@ def main():
             process_province(adhb_tbl, adhk_tbl, cols, data_dir, all_periods_found)
         else:
             process_kabkota(base_wil, wilayah, kode_wil, adhb_tbl, adhk_tbl, cols, data_dir, all_periods_found)
+
+    # Selalu rekonsiliasi ulang seluruh JSON 2025-2026 di docs/data/ agar YoY, C-to-C, SoG, dan nama file selalu sinkron
+    reconcile_all_existing_jsons(data_dir, meta_kabs)
 
     if meta_path.exists() and all_periods_found:
         periods = meta.get("periods", [])
