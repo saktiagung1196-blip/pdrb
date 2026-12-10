@@ -37,7 +37,7 @@ jobs:
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add docs/data/ data/
+          git add docs/data/
           if ! git diff --staged --quiet; then
             git commit -m "Auto-update JSON PDRB dari file Excel"
             git push
