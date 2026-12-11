@@ -1,11 +1,11 @@
 /**
- * Interactive Glossary & Dynamic Trend Analysis Module (v3)
+ * Interactive Glossary & Dynamic Trend Analysis Module (v5 - Exact IDs for index.html)
  * Dashboard PDRB Provinsi Riau & 12 Kabupaten/Kota
  */
 (function () {
   "use strict";
 
-  // ==================== 1. TANGKAP DATA GRAFIK LANGSUNG DARI CHART.JS ====================
+  // ==================== 1. HOOK CHART.JS UNTUK TANGKAP DATA GRAFIK ====================
   const capturedCharts = new Map();
 
   function captureChartInstance(chart) {
@@ -19,15 +19,13 @@
       return typeof v === "object" ? Number(v.y) : Number(v);
     });
 
-    capturedCharts.set(chart.canvas.id || chart.canvas, {
-      canvas: chart.canvas,
+    capturedCharts.set(chart.canvas.id, {
       labels,
       values,
       datasetLabel: ds.label || "",
     });
   }
 
-  // Hook ke Chart.js agar setiap render/update grafik otomatis terekam
   function installChartHook() {
     if (typeof Chart === "undefined") return;
     if (Chart.prototype && !Chart.prototype.__glossaryHooked) {
@@ -45,18 +43,21 @@
   }
   installChartHook();
 
-  // ==================== 2. REFERENSI ELEMEN POPOVER & MODAL ====================
-  const popover = document.getElementById("glossary-popover");
-  const popoverBadge = document.getElementById("glossary-popover-badge");
-  const popoverTitle = document.getElementById("glossary-popover-title");
-  const popoverBody = document.getElementById("glossary-popover-body");
-  const popoverClose = document.getElementById("glossary-popover-close");
-
-  const modal = document.getElementById("glossary-modal");
-  const modalBackdrop = document.getElementById("glossary-modal-backdrop");
-  const modalClose = document.getElementById("glossary-modal-close");
-  const modalContent = document.getElementById("glossary-modal-content");
-  const openFullBtn = document.getElementById("open-full-glossary-btn");
+  // ==================== 2. ELEMEN POPOVER & MODAL ====================
+  function getEls() {
+    return {
+      popover: document.getElementById("glossary-popover"),
+      popoverBadge: document.getElementById("glossary-popover-badge"),
+      popoverTitle: document.getElementById("glossary-popover-title"),
+      popoverBody: document.getElementById("glossary-popover-body"),
+      popoverClose: document.getElementById("glossary-popover-close"),
+      modal: document.getElementById("glossary-modal"),
+      modalBackdrop: document.getElementById("glossary-modal-backdrop"),
+      modalClose: document.getElementById("glossary-modal-close"),
+      modalContent: document.getElementById("glossary-modal-content"),
+      openFullBtn: document.getElementById("open-full-glossary-btn"),
+    };
+  }
 
   let activeTrigger = null;
 
@@ -70,136 +71,88 @@
 
   // ==================== 3. BACA KONTEKS WILAYAH, PERIODE & KPI AKTIF ====================
   function getDashboardContext() {
-    // Ambil wilayah dari judul utama dashboard (bukan dari select tersembunyi di bawah)
-    const mainHeading = document.querySelector("h1, .dashboard-title, header h1, header h2");
-    const headingText = (mainHeading?.textContent || "").trim();
-    let wilayah = "Provinsi Riau";
-    const matchWilayah = headingText.match(/Dashboard\s+PDRB\s+(.+)/i);
-    if (matchWilayah && matchWilayah[1]) {
-      wilayah = matchWilayah[1].trim();
+    const isKabPage = !document.getElementById("page-kabupaten")?.classList.contains("hidden");
+    const kabSel = document.getElementById("kab-select");
+    const wilayah = isKabPage && kabSel
+      ? (kabSel.options[kabSel.selectedIndex]?.text || kabSel.value || "Kabupaten/Kota").trim()
+      : "Provinsi Riau";
+
+    const yearSel = document.getElementById("year");
+    const quarterSel = document.getElementById("quarter");
+    const tahun = yearSel ? (yearSel.options[yearSel.selectedIndex]?.text || yearSel.value) : "2026";
+    const triwulan = quarterSel ? (quarterSel.options[quarterSel.selectedIndex]?.text || quarterSel.value) : "TW III";
+
+    const kpiContainer = document.getElementById(isKabPage ? "kab-kpis" : "province-kpis");
+    const kpi = { adhb: "-", adhk: "-", yoy: "-", qoq: "-", ctoc: "-" };
+
+    if (kpiContainer) {
+      Array.from(kpiContainer.children).forEach((card) => {
+        const txt = card.innerText || "";
+        const valMatch = txt.match(/(Rp\s*[\d.,]+\s*Miliar|[+-]?\d+[.,]\d+\s*%)/i);
+        const val = valMatch ? valMatch[1].trim() : "-";
+        if (/ADHB/i.test(txt)) kpi.adhb = val;
+        else if (/ADHK/i.test(txt)) kpi.adhk = val;
+        else if (/Y-?ON-?Y|YOY/i.test(txt)) kpi.yoy = val;
+        else if (/Q-?TO-?Q|QOQ/i.test(txt)) kpi.qoq = val;
+        else if (/C-?TO-?C/i.test(txt)) kpi.ctoc = val;
+      });
     }
-
-    // Ambil tahun & triwulan hanya dari filter header atas
-    const headerSelects = Array.from(
-      document.querySelectorAll("header select, .header select, .filters select, .top-bar select, select")
-    ).slice(0, 4);
-
-    let tahun = "";
-    let triwulan = "";
-    headerSelects.forEach((sel) => {
-      const txt = (sel.options[sel.selectedIndex]?.text || sel.value || "").trim();
-      if (/^20\d{2}$/.test(txt)) tahun = txt;
-      else if (/^TW\s*(I|II|III|IV)$/i.test(txt)) triwulan = txt;
-    });
-
-    // Fallback baca badge periode di pojok kanan atas (misal "TW III 2026")
-    if (!tahun || !triwulan) {
-      const badgeEl = Array.from(document.querySelectorAll("span, div, button")).find(
-        (el) => el.children.length === 0 && /^TW\s*(I|II|III|IV)\s+20\d{2}$/i.test((el.textContent || "").trim())
-      );
-      if (badgeEl) {
-        const parts = badgeEl.textContent.trim().split(/\s+/);
-        triwulan = `${parts[0]} ${parts[1]}`;
-        tahun = parts[2];
-      }
-    }
-
-    // Ambil nilai 5 kartu KPI dari DOM
-    const kpiValues = {};
-    const leafEls = Array.from(document.querySelectorAll("*")).filter((el) => el.children.length === 0);
-    const labelMap = [
-      { key: "adhb", regex: /^PDRB\s*ADHB$/i },
-      { key: "adhk", regex: /^PDRB\s*ADHK$/i },
-      { key: "yoy", regex: /^PERTUMBUHAN\s*YOY$/i },
-      { key: "qoq", regex: /^PERTUMBUHAN\s*QOQ$/i },
-      { key: "ctoc", regex: /^PERTUMBUHAN\s*C-TO-C$/i },
-    ];
-
-    labelMap.forEach(({ key, regex }) => {
-      const labelEl = leafEls.find((el) => regex.test((el.textContent || "").trim()));
-      if (labelEl && labelEl.parentElement) {
-        const cardText = labelEl.parentElement.innerText || "";
-        const match = cardText.match(/(Rp\s*[\d.,]+\s*Miliar|[+-]?\d+[.,]\d+\s*%)/i);
-        if (match) kpiValues[key] = match[1].trim();
-      }
-    });
 
     return {
-      tahun: tahun || "2026",
-      triwulan: triwulan || "TW III",
+      isKabPage,
+      tahun,
+      triwulan,
       periode: `${triwulan} ${tahun}`.trim(),
       wilayah,
-      kpi: kpiValues,
+      kpi,
     };
   }
 
-  // ==================== 4. AMBIL DATA SERIES GRAFIK & BUAT NARASI TREN ====================
-  function findPanelAndSeries(triggerEl) {
-    // Naik ke kontainer panel yang memiliki elemen <canvas>
-    let panelEl = triggerEl?.parentElement;
-    while (panelEl && panelEl !== document.body) {
-      if (panelEl.querySelector("canvas")) break;
-      panelEl = panelEl.parentElement;
-    }
-    if (!panelEl || !panelEl.querySelector("canvas")) return { panelEl: null, series: null, metric: "ADHB" };
+  // ==================== 4. NARASI TREN DINAMIS GRAFIK DERET WAKTU ====================
+  function buildDynamicTrendNarrative(ctx, canvasId, metricSelectId, subjectLabel) {
+    const metricSel = document.getElementById(metricSelectId);
+    const metricVal = metricSel ? metricSel.value : "adhk";
+    const isNominal = /^(adhb|adhk)$/i.test(metricVal);
 
-    // Baca dropdown indikator di dalam panel tersebut
-    const selects = Array.from(panelEl.querySelectorAll("select"));
-    let metric = "ADHB";
-    for (const sel of selects) {
-      const txt = (sel.options[sel.selectedIndex]?.text || sel.value || "").trim();
-      if (/^(ADHB|ADHK|YoY|Y-on-Y|QoQ|Q-to-Q|C-to-C|Distribusi)/i.test(txt)) {
-        metric = txt;
-        break;
-      }
-    }
+    const metricLabel = /^adhb$/i.test(metricVal)
+      ? "PDRB ADHB (Harga Berlaku)"
+      : /^adhk$/i.test(metricVal)
+      ? "PDRB ADHK (Harga Konstan 2010)"
+      : /^yoy$/i.test(metricVal)
+      ? "Pertumbuhan Year-on-Year (YoY)"
+      : /^qoq$/i.test(metricVal)
+      ? "Pertumbuhan Quarter-to-Quarter (QoQ)"
+      : /^distribusi$/i.test(metricVal)
+      ? "Distribusi ADHB (%)"
+      : "Pertumbuhan Cumulative-to-Cumulative (C-to-C)";
 
-    const canvas = panelEl.querySelector("canvas");
     installChartHook();
-
-    let series = capturedCharts.get(canvas.id || canvas) || null;
-    if (!series && typeof Chart !== "undefined") {
-      const inst =
-        Chart.getChart(canvas) ||
-        (Chart.instances ? Object.values(Chart.instances).find((c) => c.canvas === canvas) : null);
+    const canvas = document.getElementById(canvasId);
+    let series = capturedCharts.get(canvasId) || null;
+    if (!series && canvas && typeof Chart !== "undefined") {
+      const inst = Chart.getChart(canvas);
       if (inst) {
         captureChartInstance(inst);
-        series = capturedCharts.get(canvas.id || canvas) || null;
+        series = capturedCharts.get(canvasId) || null;
       }
     }
-
-    return { panelEl, series, metric };
-  }
-
-  function buildDynamicTrendNarrative(ctx, triggerEl, subjectLabel) {
-    const { series, metric } = findPanelAndSeries(triggerEl);
-    const isNominal = /ADHB|ADHK/i.test(metric);
-    const metricLabel = /ADHB/i.test(metric)
-      ? "PDRB ADHB (Harga Berlaku)"
-      : /ADHK/i.test(metric)
-      ? "PDRB ADHK (Harga Konstan 2010)"
-      : /YOY|Y-ON-Y/i.test(metric)
-      ? "Pertumbuhan Year-on-Year (YoY)"
-      : /QOQ|Q-TO-Q/i.test(metric)
-      ? "Pertumbuhan Quarter-to-Quarter (QoQ)"
-      : "Pertumbuhan Cumulative-to-Cumulative (C-to-C)";
 
     if (!series || !series.values.length) {
       return `
         <div class="glossary-highlight-box">
           <strong>📊 ${metricLabel} — ${subjectLabel} (${ctx.periode})</strong><br/>
-          Data deret waktu sedang dimuat untuk periode <strong>${ctx.periode}</strong>. Silakan tutup dan klik kembali ikon <strong>?</strong> setelah grafik selesai dirender.
+          Sedang menyinkronkan titik data grafik untuk periode <strong>${ctx.periode}</strong>.
         </div>
       `;
     }
 
     const { labels, values } = series;
-
-    // Cari indeks periode aktif pada sumbu X (cocokkan tahun & triwulan)
-    let idx = labels.findIndex((lbl) => {
-      const clean = lbl.replace(/\s+/g, " ").toUpperCase();
-      return clean.includes(ctx.tahun.toUpperCase()) && clean.includes(ctx.triwulan.toUpperCase());
-    });
+    let idx = labels.findIndex((lbl) => lbl.toUpperCase() === ctx.periode.toUpperCase());
+    if (idx < 0) {
+      idx = labels.findIndex(
+        (lbl) => lbl.toUpperCase().includes(ctx.tahun.toUpperCase()) && lbl.toUpperCase().includes(ctx.triwulan.toUpperCase())
+      );
+    }
     if (idx < 0) idx = values.length - 1;
 
     const currVal = values[idx];
@@ -209,7 +162,6 @@
     const prevYVal = idx >= 4 && Number.isFinite(values[idx - 4]) ? values[idx - 4] : null;
     const prevYLbl = idx >= 4 ? labels[idx - 4] : null;
 
-    // Cari titik terendah dan tertinggi sepanjang deret waktu yang tampil
     let minVal = Infinity, minLbl = "";
     let maxVal = -Infinity, maxLbl = "";
     values.forEach((v, i) => {
@@ -220,7 +172,7 @@
     });
 
     const fmt = (v) => (isNominal ? `Rp ${formatIndo(v, 2)} Miliar` : `${formatIndo(v, 2)}%`);
-    const noun = isNominal ? `nilai ${metric}` : `laju pertumbuhan ${metric}`;
+    const noun = isNominal ? `nilai ${metricVal.toUpperCase()}` : `capaian ${metricLabel}`;
 
     let statusHeadline = "Stabil";
     let trendClass = "";
@@ -275,7 +227,7 @@
     `;
   }
 
-  // ==================== 5. DEFINISI POPOVER PER INDIKATOR & PANEL ====================
+  // ==================== 5. DEFINISI POPOVER PER KARTU & PANEL ====================
   const GLOSSARY_DEFINITIONS = {
     adhb: {
       badge: "INDIKATOR NOMINAL",
@@ -288,7 +240,7 @@
         </ul>
         <div class="glossary-highlight-box">
           <strong>📌 Nilai Aktif ${ctx.wilayah} (${ctx.periode}):</strong><br/>
-          Tercatat sebesar <strong>${ctx.kpi.adhb || "-"}</strong> (dibanding ADHK <strong>${ctx.kpi.adhk || "-"}</strong>). Selisih keduanya mencerminkan akumulasi kenaikan harga sejak tahun dasar 2010.
+          Tercatat sebesar <strong>${ctx.kpi.adhb}</strong> (dibanding ADHK <strong>${ctx.kpi.adhk}</strong>). Selisih keduanya mencerminkan akumulasi kenaikan harga sejak tahun dasar 2010.
         </div>
         <div class="glossary-formula">Rumus: &Sigma; (Volume Produksi<sub>t</sub> &times; Harga Berlaku<sub>t</sub>)</div>
       `,
@@ -305,7 +257,7 @@
         </ul>
         <div class="glossary-highlight-box">
           <strong>📌 Nilai Aktif ${ctx.wilayah} (${ctx.periode}):</strong><br/>
-          Sebesar <strong>${ctx.kpi.adhk || "-"}</strong>, yaitu nilai tambah ekonomi ${ctx.periode} jika dinilai menggunakan tingkat harga tahun 2010.
+          Sebesar <strong>${ctx.kpi.adhk}</strong>, yaitu nilai tambah ekonomi ${ctx.periode} jika dinilai menggunakan tingkat harga tahun 2010.
         </div>
         <div class="glossary-formula">Rumus: &Sigma; (Volume Produksi<sub>t</sub> &times; Harga Konstan<sub>2010</sub>)</div>
       `,
@@ -321,7 +273,7 @@
         </ul>
         <div class="glossary-highlight-box">
           <strong>📌 Capaian ${ctx.wilayah} (${ctx.periode}):</strong><br/>
-          Pertumbuhan YoY tercatat sebesar <strong>${ctx.kpi.yoy || "-"}</strong> dibandingkan ${ctx.triwulan} tahun lalu.
+          Pertumbuhan YoY tercatat sebesar <strong>${ctx.kpi.yoy}</strong> dibandingkan ${ctx.triwulan} tahun lalu.
         </div>
         <div class="glossary-formula">Rumus: ((ADHK<sub>t</sub> / ADHK<sub>t-4</sub>) &minus; 1) &times; 100%</div>
       `,
@@ -337,7 +289,7 @@
         </ul>
         <div class="glossary-highlight-box">
           <strong>📌 Capaian ${ctx.wilayah} (${ctx.periode}):</strong><br/>
-          Pertumbuhan QoQ tercatat sebesar <strong>${ctx.kpi.qoq || "-"}</strong> dibandingkan satu triwulan tepat sebelumnya.
+          Pertumbuhan QoQ tercatat sebesar <strong>${ctx.kpi.qoq}</strong> dibandingkan satu triwulan tepat sebelumnya.
         </div>
         <div class="glossary-formula">Rumus: ((ADHK<sub>t</sub> / ADHK<sub>t-1</sub>) &minus; 1) &times; 100%</div>
       `,
@@ -353,7 +305,7 @@
         </ul>
         <div class="glossary-highlight-box">
           <strong>📌 Capaian ${ctx.wilayah} (${ctx.periode}):</strong><br/>
-          Pertumbuhan C-to-C tercatat sebesar <strong>${ctx.kpi.ctoc || "-"}</strong> sejak awal tahun ${ctx.tahun} hingga ${ctx.triwulan}.
+          Pertumbuhan C-to-C tercatat sebesar <strong>${ctx.kpi.ctoc}</strong> sejak awal tahun ${ctx.tahun} hingga ${ctx.triwulan}.
         </div>
         <div class="glossary-formula">Rumus: ((&Sigma;ADHK<sub>TW I..t, tahun ini</sub> / &Sigma;ADHK<sub>TW I..t, tahun lalu</sub>) &minus; 1) &times; 100%</div>
       `,
@@ -362,17 +314,19 @@
     "trend-main": {
       badge: "ANALISIS TREN GRAFIK",
       title: "Bacaan Grafik Perkembangan PDRB",
-      render: (ctx, triggerEl) => buildDynamicTrendNarrative(ctx, triggerEl, ctx.wilayah),
+      render: (ctx) =>
+        ctx.isKabPage
+          ? buildDynamicTrendNarrative(ctx, "kab-history", "kab-history-metric", ctx.wilayah)
+          : buildDynamicTrendNarrative(ctx, "province-history", "province-history-metric", ctx.wilayah),
     },
 
     "series-sektor": {
       badge: "ANALISIS TREN SEKTORAL",
       title: "Bacaan Grafik Series Kategori / Komponen",
-      render: (ctx, triggerEl) => {
-        const { panelEl } = findPanelAndSeries(triggerEl);
-        const catSelect = panelEl ? Array.from(panelEl.querySelectorAll("select"))[0] : null;
-        const catName = catSelect ? catSelect.options[catSelect.selectedIndex]?.text || "Kategori Terpilih" : "Kategori Terpilih";
-        return buildDynamicTrendNarrative(ctx, triggerEl, `${catName} (${ctx.wilayah})`);
+      render: (ctx) => {
+        const catSel = document.getElementById("sector-series-item");
+        const catName = catSel ? catSel.options[catSel.selectedIndex]?.text || "Kategori Terpilih" : "Kategori Terpilih";
+        return buildDynamicTrendNarrative(ctx, "province-sector-series", "sector-series-metric", `${catName} (${ctx.wilayah})`);
       },
     },
 
@@ -407,7 +361,7 @@
       render: (ctx) => `
         <p>Mengukur besar <strong>andil atau sumbangan</strong> tiap kategori terhadap total laju pertumbuhan ekonomi <strong>${ctx.wilayah}</strong> dalam satuan <strong>persen poin (pp)</strong>.</p>
         <ul class="glossary-list">
-          <li>Penjumlahan seluruh batang SoG sama persis dengan angka pertumbuhan total PDRB (<strong>${ctx.kpi.yoy || "-"}</strong> untuk YoY).</li>
+          <li>Penjumlahan seluruh batang SoG sama persis dengan angka pertumbuhan total PDRB (<strong>${ctx.kpi.yoy}</strong> untuk YoY).</li>
           <li><strong>Batang Hijau Toska:</strong> Mendorong pertumbuhan total; <strong>Batang Oranye:</strong> Menahan pertumbuhan total.</li>
         </ul>
         <div class="glossary-formula">Rumus: ((ADHK Sektor<sub>t</sub> &minus; ADHK Sektor<sub>t-pembanding</sub>) / Total ADHK<sub>t-pembanding</sub>) &times; 100%</div>
@@ -423,6 +377,14 @@
           <li>Semakin gelap gradasi warna biru suatu wilayah, semakin tinggi nilai indikator yang sedang dipilih (<code>ADHB</code>, <code>ADHK</code>, <code>YoY</code>, atau <code>Kontribusi</code>).</li>
           <li>Arahkan kursor atau ketuk wilayah kabupaten/kota untuk melihat ringkasan lengkap indikatornya.</li>
         </ul>
+      `,
+    },
+
+    "kab-compare": {
+      badge: "PERBANDINGAN WILAYAH",
+      title: "Perbandingan Kabupaten/Kota vs Provinsi Riau",
+      render: (ctx) => `
+        <p>Membandingkan kinerja ekonomi <strong>${ctx.wilayah}</strong> dengan rata-rata total <strong>Provinsi Riau</strong> serta antar-12 kabupaten/kota pada periode <strong>${ctx.periode}</strong>.</p>
       `,
     },
   };
@@ -460,6 +422,7 @@
   };
 
   function renderModalTab(tabKey) {
+    const { modalContent } = getEls();
     if (!modalContent) return;
     const items = FULL_GLOSSARY_TABS[tabKey] || FULL_GLOSSARY_TABS.konsep;
     modalContent.innerHTML = items
@@ -467,8 +430,9 @@
       .join("");
   }
 
-  // ==================== 7. KONTROL POSISI POPOVER & MODAL ====================
+  // ==================== 7. POSISI POPOVER & MODAL ====================
   function positionPopover(triggerEl) {
+    const { popover } = getEls();
     if (!popover || !triggerEl) return;
     const rect = triggerEl.getBoundingClientRect();
     const popRect = popover.getBoundingClientRect();
@@ -490,6 +454,7 @@
   }
 
   function openPopover(key, triggerEl) {
+    const { popover, popoverBadge, popoverTitle, popoverBody } = getEls();
     const def = GLOSSARY_DEFINITIONS[key];
     if (!def || !popover) return;
 
@@ -505,7 +470,7 @@
     const ctx = getDashboardContext();
     popoverBadge.textContent = def.badge;
     popoverTitle.textContent = def.title;
-    popoverBody.innerHTML = def.render(ctx, triggerEl);
+    popoverBody.innerHTML = def.render(ctx);
 
     popover.classList.add("visible");
     popover.setAttribute("aria-hidden", "false");
@@ -513,6 +478,7 @@
   }
 
   function closePopover() {
+    const { popover } = getEls();
     if (!popover) return;
     popover.classList.remove("visible");
     popover.setAttribute("aria-hidden", "true");
@@ -524,6 +490,7 @@
 
   function openModal(defaultTab = "konsep") {
     closePopover();
+    const { modal } = getEls();
     if (!modal) return;
     document.querySelectorAll(".glossary-tab-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.gtab === defaultTab);
@@ -534,12 +501,13 @@
   }
 
   function closeModal() {
+    const { modal } = getEls();
     if (!modal) return;
     modal.classList.remove("visible");
     modal.setAttribute("aria-hidden", "true");
   }
 
-  // ==================== 8. AUTO-INJECT TOMBOL '?' KE KPI, GRAFIK & PETA ====================
+  // ==================== 8. PASANG TOMBOL '?' KE KARTU KPI & PANEL GRAFIK ====================
   function createTriggerButton(key) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -551,71 +519,120 @@
     return btn;
   }
 
-function autoAttachTriggers() {
-    // 1. Cari kartu KPI berdasarkan teks judul di dalamnya (tidak peduli tag/spasi/uppercase)
-    const kpiRules = [
-      { key: "adhb", regex: /\bPDRB\s*ADHB\b/i },
-      { key: "adhk", regex: /\bPDRB\s*ADHK\b/i },
-      { key: "yoy", regex: /\bPERTUMBUHAN\s*Y-?ON-?Y\b/i },
-      { key: "qoq", regex: /\bPERTUMBUHAN\s*Q-?TO-?Q\b/i },
-      { key: "ctoc", regex: /\bPERTUMBUHAN\s*C-?TO-?C\b/i },
-    ];
+  function autoAttachTriggers() {
+    // 1. Kartu KPI di #province-kpis dan #kab-kpis (di-render dinamis oleh app.js)
+    ["province-kpis", "kab-kpis"].forEach((containerId) => {
+      const container = document.getElementById(containerId);
+      if (!container) return;
 
-    // Cari elemen judul KPI dari semua elemen teks pendek (panjang < 30 karakter)
-    const shortTextEls = Array.from(document.querySelectorAll("*")).filter((el) => {
-      if (el.closest(".glossary-popover, .glossary-modal")) return false;
-      if (el.querySelector(".glossary-trigger")) return false;
-      // Ambil teks langsung milik elemen ini (tanpa teks anak)
-      const directText = Array.from(el.childNodes)
-        .filter((n) => n.nodeType === Node.TEXT_NODE)
-        .map((n) => n.textContent.trim())
-        .join(" ")
-        .trim();
-      return directText.length >= 6 && directText.length <= 35;
+      Array.from(container.children).forEach((card) => {
+        if (card.querySelector(".glossary-trigger")) return;
+        const txt = card.innerText || "";
+        let key = null;
+        if (/ADHB/i.test(txt)) key = "adhb";
+        else if (/ADHK/i.test(txt)) key = "adhk";
+        else if (/Y-?ON-?Y|YOY/i.test(txt)) key = "yoy";
+        else if (/Q-?TO-?Q|QOQ/i.test(txt)) key = "qoq";
+        else if (/C-?TO-?C/i.test(txt)) key = "ctoc";
+        if (!key) return;
+
+        // Ambil elemen anak pertama (baris label atas di kartu KPI)
+        const labelEl = card.firstElementChild || card;
+        labelEl.style.display = "flex";
+        labelEl.style.alignItems = "center";
+        labelEl.style.justifyContent = "space-between";
+        labelEl.style.width = "100%";
+        labelEl.appendChild(createTriggerButton(key));
+      });
     });
 
-    shortTextEls.forEach((el) => {
-      const directText = Array.from(el.childNodes)
-        .filter((n) => n.nodeType === Node.TEXT_NODE)
-        .map((n) => n.textContent.trim())
-        .join(" ")
-        .trim();
+    // 2. Judul Panel Grafik & Peta (.panel-head h2 di index.html)
+    document.querySelectorAll(".panel-head h2").forEach((h2) => {
+      if (h2.querySelector(".glossary-trigger")) return;
+      const id = h2.id || "";
+      const txt = (h2.textContent || "").trim();
+      let key = null;
 
-      const matched = kpiRules.find((r) => r.regex.test(directText));
-      if (!matched) return;
+      if (id === "kab-history-title" || /Perkembangan\s+PDRB/i.test(txt)) key = "trend-main";
+      else if (/Peta\s+PDRB/i.test(txt)) key = "peta";
+      else if (/Distribusi/i.test(txt)) key = "distribusi";
+      else if (/Source\s+of\s+Growth/i.test(txt)) key = "sog";
+      else if (id === "sector-series-title" || /Series\s+Pertumbuhan/i.test(txt)) key = "series-sektor";
+      else if (/Pertumbuhan\s+Ekonomi|Perbandingan\s+Kabupaten/i.test(txt)) key = "kab-compare";
+      else if (/Pertumbuhan/i.test(txt)) key = "pertumbuhan";
 
-      // Pastikan kartu induknya belum punya tombol '?'
-      const cardContainer = el.parentElement;
-      if (cardContainer && cardContainer.querySelector(".glossary-trigger")) return;
-
-      el.style.display = "flex";
-      el.style.alignItems = "center";
-      el.style.justifyContent = "space-between";
-      el.style.width = "100%";
-      el.appendChild(createTriggerButton(matched.key));
-    });
-
-    // 2. Judul Panel Grafik & Peta (tetap sama seperti sebelumnya)
-    const headingEls = Array.from(document.querySelectorAll("div, span, p, h1, h2, h3, h4, label")).filter(
-      (el) => el.children.length === 0 && !el.closest(".glossary-popover, .glossary-modal")
-    );
-
-    const panelRules = [
-      { key: "trend-main", regex: /^Perkembangan\s+PDRB/i },
-      { key: "peta", regex: /^Peta\s+PDRB/i },
-      { key: "distribusi", regex: /^Distribusi\s+Menurut/i },
-      { key: "sog", regex: /^Source\s+of\s+Growth/i },
-      { key: "series-sektor", regex: /^Series\s+(Pertumbuhan|Kategori|Komponen|Sektor)/i },
-      { key: "pertumbuhan", regex: /^Pertumbuhan\s+(Lapangan|Komponen|Sektor)/i },
-    ];
-
-    headingEls.forEach((node) => {
-      const txt = (node.textContent || "").trim();
-      const matched = panelRules.find((r) => r.regex.test(txt));
-      if (!matched) return;
-      if (node.querySelector(".glossary-trigger") || node.parentElement?.querySelector(":scope > .glossary-trigger")) {
-        return;
+      if (key) {
+        h2.appendChild(createTriggerButton(key));
       }
-      node.appendChild(createTriggerButton(matched.key));
     });
   }
+
+  // ==================== 9. EVENT LISTENERS & OBSERVER ====================
+  function bindEvents() {
+    const { popoverClose, openFullBtn, modalClose, modalBackdrop } = getEls();
+
+    document.addEventListener("click", (e) => {
+      const trigger = e.target.closest(".glossary-trigger");
+      if (trigger) {
+        e.stopPropagation();
+        openPopover(trigger.dataset.glossary, trigger);
+        return;
+      }
+      const { popover } = getEls();
+      if (popover && popover.classList.contains("visible") && !popover.contains(e.target)) {
+        closePopover();
+      }
+    });
+
+    if (popoverClose) popoverClose.addEventListener("click", closePopover);
+    if (openFullBtn) openFullBtn.addEventListener("click", () => openModal("konsep"));
+    if (modalClose) modalClose.addEventListener("click", closeModal);
+    if (modalBackdrop) modalBackdrop.addEventListener("click", closeModal);
+
+    document.querySelectorAll(".glossary-tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".glossary-tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderModalTab(btn.dataset.gtab);
+      });
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closePopover();
+        closeModal();
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      const { popover } = getEls();
+      if (activeTrigger && popover && popover.classList.contains("visible")) {
+        positionPopover(activeTrigger);
+      }
+    });
+  }
+
+  function init() {
+    installChartHook();
+    autoAttachTriggers();
+    bindEvents();
+
+    // Pantau kontainer dinamis saat app.js selesai merender kartu KPI & panel
+    ["province-kpis", "kab-kpis", "province-panels", "kab-panels"].forEach((id) => {
+      const target = document.getElementById(id);
+      if (target) {
+        const obs = new MutationObserver(() => {
+          installChartHook();
+          autoAttachTriggers();
+        });
+        obs.observe(target, { childList: true, subtree: true });
+      }
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
