@@ -551,18 +551,56 @@
     return btn;
   }
 
-  function autoAttachTriggers() {
-    // Sertakan semua tag umum termasuk small, strong, b, th, td
-    const leafNodes = Array.from(
-      document.querySelectorAll("div, span, p, h1, h2, h3, h4, h5, label, small, strong")
-    ).filter((el) => el.children.length === 0 && !el.closest(".glossary-popover, .glossary-modal"));
+function autoAttachTriggers() {
+    // 1. Cari kartu KPI berdasarkan teks judul di dalamnya (tidak peduli tag/spasi/uppercase)
+    const kpiRules = [
+      { key: "adhb", regex: /\bPDRB\s*ADHB\b/i },
+      { key: "adhk", regex: /\bPDRB\s*ADHK\b/i },
+      { key: "yoy", regex: /\bPERTUMBUHAN\s*Y-?ON-?Y\b/i },
+      { key: "qoq", regex: /\bPERTUMBUHAN\s*Q-?TO-?Q\b/i },
+      { key: "ctoc", regex: /\bPERTUMBUHAN\s*C-?TO-?C\b/i },
+    ];
 
-    const rules = [
-      { key: "adhb", regex: /^PDRB\s*ADHB$/i },
-      { key: "adhk", regex: /^PDRB\s*ADHK$/i },
-      { key: "yoy", regex: /^PERTUMBUHAN\s*Y-?ON-?Y$/i },
-      { key: "qoq", regex: /^PERTUMBUHAN\s*Q-?TO-?Q$/i },
-      { key: "ctoc", regex: /^PERTUMBUHAN\s*C-?TO-?C$/i },
+    // Cari elemen judul KPI dari semua elemen teks pendek (panjang < 30 karakter)
+    const shortTextEls = Array.from(document.querySelectorAll("*")).filter((el) => {
+      if (el.closest(".glossary-popover, .glossary-modal")) return false;
+      if (el.querySelector(".glossary-trigger")) return false;
+      // Ambil teks langsung milik elemen ini (tanpa teks anak)
+      const directText = Array.from(el.childNodes)
+        .filter((n) => n.nodeType === Node.TEXT_NODE)
+        .map((n) => n.textContent.trim())
+        .join(" ")
+        .trim();
+      return directText.length >= 6 && directText.length <= 35;
+    });
+
+    shortTextEls.forEach((el) => {
+      const directText = Array.from(el.childNodes)
+        .filter((n) => n.nodeType === Node.TEXT_NODE)
+        .map((n) => n.textContent.trim())
+        .join(" ")
+        .trim();
+
+      const matched = kpiRules.find((r) => r.regex.test(directText));
+      if (!matched) return;
+
+      // Pastikan kartu induknya belum punya tombol '?'
+      const cardContainer = el.parentElement;
+      if (cardContainer && cardContainer.querySelector(".glossary-trigger")) return;
+
+      el.style.display = "flex";
+      el.style.alignItems = "center";
+      el.style.justifyContent = "space-between";
+      el.style.width = "100%";
+      el.appendChild(createTriggerButton(matched.key));
+    });
+
+    // 2. Judul Panel Grafik & Peta (tetap sama seperti sebelumnya)
+    const headingEls = Array.from(document.querySelectorAll("div, span, p, h1, h2, h3, h4, label")).filter(
+      (el) => el.children.length === 0 && !el.closest(".glossary-popover, .glossary-modal")
+    );
+
+    const panelRules = [
       { key: "trend-main", regex: /^Perkembangan\s+PDRB/i },
       { key: "peta", regex: /^Peta\s+PDRB/i },
       { key: "distribusi", regex: /^Distribusi\s+Menurut/i },
@@ -571,87 +609,13 @@
       { key: "pertumbuhan", regex: /^Pertumbuhan\s+(Lapangan|Komponen|Sektor)/i },
     ];
 
-    leafNodes.forEach((node) => {
+    headingEls.forEach((node) => {
       const txt = (node.textContent || "").trim();
-      const matched = rules.find((r) => r.regex.test(txt));
+      const matched = panelRules.find((r) => r.regex.test(txt));
       if (!matched) return;
-
-      if (
-        node.querySelector(".glossary-trigger") ||
-        node.parentElement?.querySelector(":scope > .glossary-trigger")
-      ) {
+      if (node.querySelector(".glossary-trigger") || node.parentElement?.querySelector(":scope > .glossary-trigger")) {
         return;
       }
-
-      if (/^(adhb|adhk|yoy|qoq|ctoc)$/.test(matched.key)) {
-        node.style.display = "flex";
-        node.style.alignItems = "center";
-        node.style.justifyContent = "space-between";
-        node.style.width = "100%";
-      }
-
       node.appendChild(createTriggerButton(matched.key));
     });
   }
-
-  // ==================== 9. EVENT LISTENERS & OBSERVER ====================
-  document.addEventListener("click", (e) => {
-    const trigger = e.target.closest(".glossary-trigger");
-    if (trigger) {
-      e.stopPropagation();
-      openPopover(trigger.dataset.glossary, trigger);
-      return;
-    }
-    if (popover && popover.classList.contains("visible") && !popover.contains(e.target)) {
-      closePopover();
-    }
-  });
-
-  if (popoverClose) popoverClose.addEventListener("click", closePopover);
-  if (openFullBtn) openFullBtn.addEventListener("click", () => openModal("konsep"));
-  if (modalClose) modalClose.addEventListener("click", closeModal);
-  if (modalBackdrop) modalBackdrop.addEventListener("click", closeModal);
-
-  document.querySelectorAll(".glossary-tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".glossary-tab-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      renderModalTab(btn.dataset.gtab);
-    });
-  });
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      closePopover();
-      closeModal();
-    }
-  });
-
-  window.addEventListener("resize", () => {
-    if (activeTrigger && popover && popover.classList.contains("visible")) {
-      positionPopover(activeTrigger);
-    }
-  });
-
-  function initGlossary() {
-    installChartHook();
-    autoAttachTriggers();
-
-    // Pantau perubahan DOM saat data JSON KPI/grafik selesai dimuat atau filter diubah
-    let debounceTimer = null;
-    const observer = new MutationObserver(() => {
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        installChartHook();
-        autoAttachTriggers();
-      }, 150);
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initGlossary);
-  } else {
-    initGlossary();
-  }
-})();
