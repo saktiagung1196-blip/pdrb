@@ -552,16 +552,17 @@
   }
 
   function autoAttachTriggers() {
-    const leafNodes = Array.from(document.querySelectorAll("div, span, p, h1, h2, h3, h4, label")).filter(
-      (el) => el.children.length === 0 && !el.closest(".glossary-popover, .glossary-modal")
-    );
+    // Sertakan semua tag umum termasuk small, strong, b, th, td
+    const leafNodes = Array.from(
+      document.querySelectorAll("div, span, p, h1, h2, h3, h4, h5, label, small, strong")
+    ).filter((el) => el.children.length === 0 && !el.closest(".glossary-popover, .glossary-modal"));
 
     const rules = [
       { key: "adhb", regex: /^PDRB\s*ADHB$/i },
       { key: "adhk", regex: /^PDRB\s*ADHK$/i },
-      { key: "yoy", regex: /^PERTUMBUHAN\s*YOY$/i },
-      { key: "qoq", regex: /^PERTUMBUHAN\s*QOQ$/i },
-      { key: "ctoc", regex: /^PERTUMBUHAN\s*C-TO-C$/i },
+      { key: "yoy", regex: /^PERTUMBUHAN\s*Y-?ON-?Y$/i },
+      { key: "qoq", regex: /^PERTUMBUHAN\s*Q-?TO-?Q$/i },
+      { key: "ctoc", regex: /^PERTUMBUHAN\s*C-?TO-?C$/i },
       { key: "trend-main", regex: /^Perkembangan\s+PDRB/i },
       { key: "peta", regex: /^Peta\s+PDRB/i },
       { key: "distribusi", regex: /^Distribusi\s+Menurut/i },
@@ -575,7 +576,10 @@
       const matched = rules.find((r) => r.regex.test(txt));
       if (!matched) return;
 
-      if (node.querySelector(".glossary-trigger") || node.parentElement?.querySelector(":scope > .glossary-trigger")) {
+      if (
+        node.querySelector(".glossary-trigger") ||
+        node.parentElement?.querySelector(":scope > .glossary-trigger")
+      ) {
         return;
       }
 
@@ -590,7 +594,7 @@
     });
   }
 
-  // ==================== 9. EVENT LISTENERS ====================
+  // ==================== 9. EVENT LISTENERS & OBSERVER ====================
   document.addEventListener("click", (e) => {
     const trigger = e.target.closest(".glossary-trigger");
     if (trigger) {
@@ -629,13 +633,25 @@
     }
   });
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => {
-      installChartHook();
-      autoAttachTriggers();
-    });
-  } else {
+  function initGlossary() {
     installChartHook();
     autoAttachTriggers();
+
+    // Pantau perubahan DOM saat data JSON KPI/grafik selesai dimuat atau filter diubah
+    let debounceTimer = null;
+    const observer = new MutationObserver(() => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        installChartHook();
+        autoAttachTriggers();
+      }, 150);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initGlossary);
+  } else {
+    initGlossary();
   }
 })();
