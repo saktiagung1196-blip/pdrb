@@ -1,5 +1,5 @@
 /**
- * Interactive Glossary & Dynamic Trend Analysis Module (v5 - Exact IDs for index.html)
+ * Interactive Glossary & Dynamic Trend Analysis Module (Full Hover Edition)
  * Dashboard PDRB Provinsi Riau & 12 Kabupaten/Kota
  */
 (function () {
@@ -73,14 +73,15 @@
   function getDashboardContext() {
     const isKabPage = !document.getElementById("page-kabupaten")?.classList.contains("hidden");
     const kabSel = document.getElementById("kab-select");
-    const wilayah = isKabPage && kabSel
-      ? (kabSel.options[kabSel.selectedIndex]?.text || kabSel.value || "Kabupaten/Kota").trim()
-      : "Provinsi Riau";
+    const wilayah =
+      isKabPage && kabSel
+        ? (kabSel.options[kabSel.selectedIndex]?.text || kabSel.value || "Kabupaten/Kota").trim()
+        : "Provinsi Riau";
 
     const yearSel = document.getElementById("year");
     const quarterSel = document.getElementById("quarter");
-    const tahun = yearSel ? (yearSel.options[yearSel.selectedIndex]?.text || yearSel.value) : "2026";
-    const triwulan = quarterSel ? (quarterSel.options[quarterSel.selectedIndex]?.text || quarterSel.value) : "TW III";
+    const tahun = yearSel ? yearSel.options[yearSel.selectedIndex]?.text || yearSel.value : "2026";
+    const triwulan = quarterSel ? quarterSel.options[quarterSel.selectedIndex]?.text || quarterSel.value : "TW III";
 
     const kpiContainer = document.getElementById(isKabPage ? "kab-kpis" : "province-kpis");
     const kpi = { adhb: "-", adhk: "-", yoy: "-", qoq: "-", ctoc: "-" };
@@ -150,7 +151,9 @@
     let idx = labels.findIndex((lbl) => lbl.toUpperCase() === ctx.periode.toUpperCase());
     if (idx < 0) {
       idx = labels.findIndex(
-        (lbl) => lbl.toUpperCase().includes(ctx.tahun.toUpperCase()) && lbl.toUpperCase().includes(ctx.triwulan.toUpperCase())
+        (lbl) =>
+          lbl.toUpperCase().includes(ctx.tahun.toUpperCase()) &&
+          lbl.toUpperCase().includes(ctx.triwulan.toUpperCase())
       );
     }
     if (idx < 0) idx = values.length - 1;
@@ -162,12 +165,20 @@
     const prevYVal = idx >= 4 && Number.isFinite(values[idx - 4]) ? values[idx - 4] : null;
     const prevYLbl = idx >= 4 ? labels[idx - 4] : null;
 
-    let minVal = Infinity, minLbl = "";
-    let maxVal = -Infinity, maxLbl = "";
+    let minVal = Infinity,
+      minLbl = "";
+    let maxVal = -Infinity,
+      maxLbl = "";
     values.forEach((v, i) => {
       if (Number.isFinite(v)) {
-        if (v < minVal) { minVal = v; minLbl = labels[i]; }
-        if (v > maxVal) { maxVal = v; maxLbl = labels[i]; }
+        if (v < minVal) {
+          minVal = v;
+          minLbl = labels[i];
+        }
+        if (v > maxVal) {
+          maxVal = v;
+          maxLbl = labels[i];
+        }
       }
     });
 
@@ -202,7 +213,9 @@
 
     const qoqLine =
       prevQVal !== null
-        ? `<li><strong>Dibanding Triwulan Sebelumnya (${prevQLbl}):</strong> ${noun.charAt(0).toUpperCase() + noun.slice(1)} mencapai <strong>${fmt(currVal)}</strong>, ${
+        ? `<li><strong>Dibanding Triwulan Sebelumnya (${prevQLbl}):</strong> ${
+            noun.charAt(0).toUpperCase() + noun.slice(1)
+          } mencapai <strong>${fmt(currVal)}</strong>, ${
             currVal >= prevQVal ? "meningkat" : "menurun"
           } dari capaian ${prevQLbl} sebesar <strong>${fmt(prevQVal)}</strong>.</li>`
         : "";
@@ -458,11 +471,6 @@
     const def = GLOSSARY_DEFINITIONS[key];
     if (!def || !popover) return;
 
-    if (activeTrigger === triggerEl && popover.classList.contains("visible")) {
-      closePopover();
-      return;
-    }
-
     if (activeTrigger) activeTrigger.classList.remove("active");
     activeTrigger = triggerEl;
     activeTrigger.classList.add("active");
@@ -507,138 +515,8 @@
     modal.setAttribute("aria-hidden", "true");
   }
 
-  // ==================== 8. PASANG TOMBOL '?' KE KARTU KPI & PANEL GRAFIK ====================
-  function createTriggerButton(key) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "glossary-trigger";
-    btn.dataset.glossary = key;
-    btn.title = "Klik untuk penjelasan & analisis";
-    btn.setAttribute("aria-label", "Penjelasan indikator");
-    btn.textContent = "?";
-    return btn;
-  }
-
+  // ==================== 8. PASANG TRIGGER HOVER KE KPI, GRAFIK & PETA ====================
   function autoAttachTriggers() {
-    // 1. Kartu KPI di #province-kpis dan #kab-kpis (di-render dinamis oleh app.js)
-    ["province-kpis", "kab-kpis"].forEach((containerId) => {
-      const container = document.getElementById(containerId);
-      if (!container) return;
-
-      Array.from(container.children).forEach((card) => {
-        if (card.querySelector(".glossary-trigger")) return;
-        const txt = card.innerText || "";
-        let key = null;
-        if (/ADHB/i.test(txt)) key = "adhb";
-        else if (/ADHK/i.test(txt)) key = "adhk";
-        else if (/Y-?ON-?Y|YOY/i.test(txt)) key = "yoy";
-        else if (/Q-?TO-?Q|QOQ/i.test(txt)) key = "qoq";
-        else if (/C-?TO-?C/i.test(txt)) key = "ctoc";
-        if (!key) return;
-
-        // Ambil elemen anak pertama (baris label atas di kartu KPI)
-        const labelEl = card.firstElementChild || card;
-        labelEl.style.display = "flex";
-        labelEl.style.alignItems = "center";
-        labelEl.style.justifyContent = "space-between";
-        labelEl.style.width = "100%";
-        labelEl.appendChild(createTriggerButton(key));
-      });
-    });
-
-    // 2. Judul Panel Grafik & Peta (.panel-head h2 di index.html)
-    document.querySelectorAll(".panel-head h2").forEach((h2) => {
-      if (h2.querySelector(".glossary-trigger")) return;
-      const id = h2.id || "";
-      const txt = (h2.textContent || "").trim();
-      let key = null;
-
-      if (id === "kab-history-title" || /Perkembangan\s+PDRB/i.test(txt)) key = "trend-main";
-      else if (/Peta\s+PDRB/i.test(txt)) key = "peta";
-      else if (/Distribusi/i.test(txt)) key = "distribusi";
-      else if (/Source\s+of\s+Growth/i.test(txt)) key = "sog";
-      else if (id === "sector-series-title" || /Series\s+Pertumbuhan/i.test(txt)) key = "series-sektor";
-      else if (/Pertumbuhan\s+Ekonomi|Perbandingan\s+Kabupaten/i.test(txt)) key = "kab-compare";
-      else if (/Pertumbuhan/i.test(txt)) key = "pertumbuhan";
-
-      if (key) {
-        h2.appendChild(createTriggerButton(key));
-      }
-    });
-  }
-
-  // ==================== 9. EVENT LISTENERS & OBSERVER ====================
-  function bindEvents() {
-    const { popoverClose, openFullBtn, modalClose, modalBackdrop } = getEls();
-
-    document.addEventListener("click", (e) => {
-      const trigger = e.target.closest(".glossary-trigger");
-      if (trigger) {
-        e.stopPropagation();
-        openPopover(trigger.dataset.glossary, trigger);
-        return;
-      }
-      const { popover } = getEls();
-      if (popover && popover.classList.contains("visible") && !popover.contains(e.target)) {
-        closePopover();
-      }
-    });
-
-    if (popoverClose) popoverClose.addEventListener("click", closePopover);
-    if (openFullBtn) openFullBtn.addEventListener("click", () => openModal("konsep"));
-    if (modalClose) modalClose.addEventListener("click", closeModal);
-    if (modalBackdrop) modalBackdrop.addEventListener("click", closeModal);
-
-    document.querySelectorAll(".glossary-tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".glossary-tab-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        renderModalTab(btn.dataset.gtab);
-      });
-    });
-
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        closePopover();
-        closeModal();
-      }
-    });
-
-    window.addEventListener("resize", () => {
-      const { popover } = getEls();
-      if (activeTrigger && popover && popover.classList.contains("visible")) {
-        positionPopover(activeTrigger);
-      }
-    });
-  }
-
-  function init() {
-    installChartHook();
-    autoAttachTriggers();
-    bindEvents();
-
-    // Pantau kontainer dinamis saat app.js selesai merender kartu KPI & panel
-    ["province-kpis", "kab-kpis", "province-panels", "kab-panels"].forEach((id) => {
-      const target = document.getElementById(id);
-      if (target) {
-        const obs = new MutationObserver(() => {
-          installChartHook();
-          autoAttachTriggers();
-        });
-        obs.observe(target, { childList: true, subtree: true });
-      }
-    });
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
-})();
-// ==================== 8. PASANG TRIGGER HOVER KE KPI, GRAFIK & PETA ====================
-  function autoAttachTriggers() {
-    // 1. Kartu KPI di #province-kpis dan #kab-kpis (tanpa ikon '?', cukup hover di label)
     ["province-kpis", "kab-kpis"].forEach((containerId) => {
       const container = document.getElementById(containerId);
       if (!container) return;
@@ -660,7 +538,6 @@
       });
     });
 
-    // 2. Judul Panel Grafik & Peta (.panel-head h2)
     document.querySelectorAll(".panel-head h2").forEach((h2) => {
       if (h2.dataset.glossary) return;
       const id = h2.id || "";
@@ -696,7 +573,6 @@
       }, 220);
     }
 
-    // Hover masuk ke label KPI atau judul grafik/peta
     document.addEventListener("mouseover", (e) => {
       const target = e.target.closest("[data-glossary]");
       if (target) {
@@ -710,13 +586,11 @@
         return;
       }
 
-      // Jaga popover tetap terbuka saat kursor pindah masuk ke dalam kotak popover
       if (popover && popover.contains(e.target)) {
         clearTimeout(hoverCloseTimer);
       }
     });
 
-    // Hover keluar dari target atau dari kotak popover
     document.addEventListener("mouseout", (e) => {
       const leavingTarget = e.target.closest("[data-glossary]");
       const leavingPopover = popover && popover.contains(e.target);
@@ -730,7 +604,6 @@
       }
     });
 
-    // Dukungan klik/tap untuk perangkat layar sentuh (HP/Tablet)
     document.addEventListener("click", (e) => {
       const target = e.target.closest("[data-glossary]");
       if (target) {
