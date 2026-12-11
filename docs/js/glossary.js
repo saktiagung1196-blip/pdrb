@@ -636,3 +636,162 @@
     init();
   }
 })();
+// ==================== 8. PASANG TRIGGER HOVER KE KPI, GRAFIK & PETA ====================
+  function autoAttachTriggers() {
+    // 1. Kartu KPI di #province-kpis dan #kab-kpis (tanpa ikon '?', cukup hover di label)
+    ["province-kpis", "kab-kpis"].forEach((containerId) => {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+
+      Array.from(container.children).forEach((card) => {
+        if (card.querySelector("[data-glossary]")) return;
+        const txt = card.innerText || "";
+        let key = null;
+        if (/ADHB/i.test(txt)) key = "adhb";
+        else if (/ADHK/i.test(txt)) key = "adhk";
+        else if (/Y-?ON-?Y|YOY/i.test(txt)) key = "yoy";
+        else if (/Q-?TO-?Q|QOQ/i.test(txt)) key = "qoq";
+        else if (/C-?TO-?C/i.test(txt)) key = "ctoc";
+        if (!key) return;
+
+        const labelEl = card.firstElementChild || card;
+        labelEl.classList.add("glossary-hover-target");
+        labelEl.dataset.glossary = key;
+      });
+    });
+
+    // 2. Judul Panel Grafik & Peta (.panel-head h2)
+    document.querySelectorAll(".panel-head h2").forEach((h2) => {
+      if (h2.dataset.glossary) return;
+      const id = h2.id || "";
+      const txt = (h2.textContent || "").trim();
+      let key = null;
+
+      if (id === "kab-history-title" || /Perkembangan\s+PDRB/i.test(txt)) key = "trend-main";
+      else if (/Peta\s+PDRB/i.test(txt)) key = "peta";
+      else if (/Distribusi/i.test(txt)) key = "distribusi";
+      else if (/Source\s+of\s+Growth/i.test(txt)) key = "sog";
+      else if (id === "sector-series-title" || /Series\s+Pertumbuhan/i.test(txt)) key = "series-sektor";
+      else if (/Pertumbuhan\s+Ekonomi|Perbandingan\s+Kabupaten/i.test(txt)) key = "kab-compare";
+      else if (/Pertumbuhan/i.test(txt)) key = "pertumbuhan";
+
+      if (key) {
+        h2.classList.add("glossary-hover-target");
+        h2.dataset.glossary = key;
+      }
+    });
+  }
+
+  // ==================== 9. EVENT LISTENERS (HOVER + TOUCH FRIENDLY) ====================
+  function bindEvents() {
+    const { popover, popoverClose, openFullBtn, modalClose, modalBackdrop } = getEls();
+    let hoverOpenTimer = null;
+    let hoverCloseTimer = null;
+
+    function scheduleClose() {
+      clearTimeout(hoverOpenTimer);
+      clearTimeout(hoverCloseTimer);
+      hoverCloseTimer = setTimeout(() => {
+        closePopover();
+      }, 220);
+    }
+
+    // Hover masuk ke label KPI atau judul grafik/peta
+    document.addEventListener("mouseover", (e) => {
+      const target = e.target.closest("[data-glossary]");
+      if (target) {
+        clearTimeout(hoverCloseTimer);
+        if (activeTrigger === target && popover?.classList.contains("visible")) return;
+
+        clearTimeout(hoverOpenTimer);
+        hoverOpenTimer = setTimeout(() => {
+          openPopover(target.dataset.glossary, target);
+        }, 160);
+        return;
+      }
+
+      // Jaga popover tetap terbuka saat kursor pindah masuk ke dalam kotak popover
+      if (popover && popover.contains(e.target)) {
+        clearTimeout(hoverCloseTimer);
+      }
+    });
+
+    // Hover keluar dari target atau dari kotak popover
+    document.addEventListener("mouseout", (e) => {
+      const leavingTarget = e.target.closest("[data-glossary]");
+      const leavingPopover = popover && popover.contains(e.target);
+
+      if (leavingTarget || leavingPopover) {
+        const nextEl = e.relatedTarget;
+        if (nextEl && (nextEl.closest?.("[data-glossary]") || popover?.contains(nextEl))) {
+          return;
+        }
+        scheduleClose();
+      }
+    });
+
+    // Dukungan klik/tap untuk perangkat layar sentuh (HP/Tablet)
+    document.addEventListener("click", (e) => {
+      const target = e.target.closest("[data-glossary]");
+      if (target) {
+        e.stopPropagation();
+        clearTimeout(hoverOpenTimer);
+        clearTimeout(hoverCloseTimer);
+        openPopover(target.dataset.glossary, target);
+        return;
+      }
+      if (popover && popover.classList.contains("visible") && !popover.contains(e.target)) {
+        closePopover();
+      }
+    });
+
+    if (popoverClose) popoverClose.addEventListener("click", closePopover);
+    if (openFullBtn) openFullBtn.addEventListener("click", () => openModal("konsep"));
+    if (modalClose) modalClose.addEventListener("click", closeModal);
+    if (modalBackdrop) modalBackdrop.addEventListener("click", closeModal);
+
+    document.querySelectorAll(".glossary-tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".glossary-tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderModalTab(btn.dataset.gtab);
+      });
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closePopover();
+        closeModal();
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      if (activeTrigger && popover && popover.classList.contains("visible")) {
+        positionPopover(activeTrigger);
+      }
+    });
+  }
+
+  function init() {
+    installChartHook();
+    autoAttachTriggers();
+    bindEvents();
+
+    ["province-kpis", "kab-kpis", "province-panels", "kab-panels"].forEach((id) => {
+      const target = document.getElementById(id);
+      if (target) {
+        const obs = new MutationObserver(() => {
+          installChartHook();
+          autoAttachTriggers();
+        });
+        obs.observe(target, { childList: true, subtree: true });
+      }
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
