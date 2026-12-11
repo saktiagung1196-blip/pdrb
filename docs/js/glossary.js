@@ -1,10 +1,51 @@
 /**
- * Interactive Glossary & Dynamic Trend Analysis Module (v2 - Context-Aware)
+ * Interactive Glossary & Dynamic Trend Analysis Module (v3)
  * Dashboard PDRB Provinsi Riau & 12 Kabupaten/Kota
  */
 (function () {
   "use strict";
 
+  // ==================== 1. TANGKAP DATA GRAFIK LANGSUNG DARI CHART.JS ====================
+  const capturedCharts = new Map();
+
+  function captureChartInstance(chart) {
+    if (!chart || !chart.canvas) return;
+    const labels = (chart.data?.labels || []).map((l) => String(l).trim());
+    const ds = chart.data?.datasets?.[0];
+    if (!ds || !Array.isArray(ds.data) || labels.length < 2) return;
+
+    const values = ds.data.map((v) => {
+      if (v === null || v === undefined) return NaN;
+      return typeof v === "object" ? Number(v.y) : Number(v);
+    });
+
+    capturedCharts.set(chart.canvas.id || chart.canvas, {
+      canvas: chart.canvas,
+      labels,
+      values,
+      datasetLabel: ds.label || "",
+    });
+  }
+
+  // Hook ke Chart.js agar setiap render/update grafik otomatis terekam
+  function installChartHook() {
+    if (typeof Chart === "undefined") return;
+    if (Chart.prototype && !Chart.prototype.__glossaryHooked) {
+      const origUpdate = Chart.prototype.update;
+      Chart.prototype.update = function (...args) {
+        const res = origUpdate.apply(this, args);
+        captureChartInstance(this);
+        return res;
+      };
+      Chart.prototype.__glossaryHooked = true;
+    }
+    if (Chart.instances) {
+      Object.values(Chart.instances).forEach(captureChartInstance);
+    }
+  }
+  installChartHook();
+
+  // ==================== 2. REFERENSI ELEMEN POPOVER & MODAL ====================
   const popover = document.getElementById("glossary-popover");
   const popoverBadge = document.getElementById("glossary-popover-badge");
   const popoverTitle = document.getElementById("glossary-popover-title");
@@ -19,7 +60,6 @@
 
   let activeTrigger = null;
 
-  // ==================== HELPER FORMAT & KONTEKS ====================
   function formatIndo(num, decimals = 2) {
     if (num === null || num === undefined || !Number.isFinite(num)) return "-";
     return num.toLocaleString("id-ID", {
@@ -28,26 +68,45 @@
     });
   }
 
+  // ==================== 3. BACA KONTEKS WILAYAH, PERIODE & KPI AKTIF ====================
   function getDashboardContext() {
-    const selects = Array.from(document.querySelectorAll("select"));
-    let tahun = "2026";
-    let triwulan = "TW II";
+    // Ambil wilayah dari judul utama dashboard (bukan dari select tersembunyi di bawah)
+    const mainHeading = document.querySelector("h1, .dashboard-title, header h1, header h2");
+    const headingText = (mainHeading?.textContent || "").trim();
     let wilayah = "Provinsi Riau";
-    let pendekatan = "Lapangan Usaha";
+    const matchWilayah = headingText.match(/Dashboard\s+PDRB\s+(.+)/i);
+    if (matchWilayah && matchWilayah[1]) {
+      wilayah = matchWilayah[1].trim();
+    }
 
-    selects.forEach((sel) => {
+    // Ambil tahun & triwulan hanya dari filter header atas
+    const headerSelects = Array.from(
+      document.querySelectorAll("header select, .header select, .filters select, .top-bar select, select")
+    ).slice(0, 4);
+
+    let tahun = "";
+    let triwulan = "";
+    headerSelects.forEach((sel) => {
       const txt = (sel.options[sel.selectedIndex]?.text || sel.value || "").trim();
       if (/^20\d{2}$/.test(txt)) tahun = txt;
       else if (/^TW\s*(I|II|III|IV)$/i.test(txt)) triwulan = txt;
-      else if (/Lapangan Usaha|Pengeluaran/i.test(txt)) pendekatan = txt;
-      else if (/Riau|Pekanbaru|Dumai|Kampar|Siak|Bengkalis|Rokan|Indragiri|Pelalawan|Kuantan|Meranti/i.test(txt)) {
-        wilayah = txt;
-      }
     });
+
+    // Fallback baca badge periode di pojok kanan atas (misal "TW III 2026")
+    if (!tahun || !triwulan) {
+      const badgeEl = Array.from(document.querySelectorAll("span, div, button")).find(
+        (el) => el.children.length === 0 && /^TW\s*(I|II|III|IV)\s+20\d{2}$/i.test((el.textContent || "").trim())
+      );
+      if (badgeEl) {
+        const parts = badgeEl.textContent.trim().split(/\s+/);
+        triwulan = `${parts[0]} ${parts[1]}`;
+        tahun = parts[2];
+      }
+    }
 
     // Ambil nilai 5 kartu KPI dari DOM
     const kpiValues = {};
-    const allElements = Array.from(document.querySelectorAll("*"));
+    const leafEls = Array.from(document.querySelectorAll("*")).filter((el) => el.children.length === 0);
     const labelMap = [
       { key: "adhb", regex: /^PDRB\s*ADHB$/i },
       { key: "adhk", regex: /^PDRB\s*ADHK$/i },
@@ -57,9 +116,7 @@
     ];
 
     labelMap.forEach(({ key, regex }) => {
-      const labelEl = allElements.find(
-        (el) => el.children.length === 0 && regex.test((el.textContent || "").trim())
-      );
+      const labelEl = leafEls.find((el) => regex.test((el.textContent || "").trim()));
       if (labelEl && labelEl.parentElement) {
         const cardText = labelEl.parentElement.innerText || "";
         const match = cardText.match(/(Rp\s*[\d.,]+\s*Miliar|[+-]?\d+[.,]\d+\s*%)/i);
@@ -68,106 +125,91 @@
     });
 
     return {
-      tahun,
-      triwulan,
+      tahun: tahun || "2026",
+      triwulan: triwulan || "TW III",
       periode: `${triwulan} ${tahun}`.trim(),
       wilayah,
-      pendekatan,
       kpi: kpiValues,
     };
   }
 
-  // ==================== BACA DROPDOWN & DATA GRAFIK ====================
-  function getPanelMetric(panelEl) {
-    if (!panelEl) return "ADHB";
-    const sel = panelEl.querySelector("select");
-    if (sel) {
-      return (sel.options[sel.selectedIndex]?.text || sel.value || "ADHB").trim();
+  // ==================== 4. AMBIL DATA SERIES GRAFIK & BUAT NARASI TREN ====================
+  function findPanelAndSeries(triggerEl) {
+    // Naik ke kontainer panel yang memiliki elemen <canvas>
+    let panelEl = triggerEl?.parentElement;
+    while (panelEl && panelEl !== document.body) {
+      if (panelEl.querySelector("canvas")) break;
+      panelEl = panelEl.parentElement;
     }
-    const activeTab = panelEl.querySelector(".active, [aria-selected='true']");
-    if (activeTab) return (activeTab.textContent || "").trim();
-    return "ADHB";
-  }
+    if (!panelEl || !panelEl.querySelector("canvas")) return { panelEl: null, series: null, metric: "ADHB" };
 
-  function extractSeriesFromPanel(panelEl) {
-    if (!panelEl || typeof Chart === "undefined") return null;
+    // Baca dropdown indikator di dalam panel tersebut
+    const selects = Array.from(panelEl.querySelectorAll("select"));
+    let metric = "ADHB";
+    for (const sel of selects) {
+      const txt = (sel.options[sel.selectedIndex]?.text || sel.value || "").trim();
+      if (/^(ADHB|ADHK|YoY|Y-on-Y|QoQ|Q-to-Q|C-to-C|Distribusi)/i.test(txt)) {
+        metric = txt;
+        break;
+      }
+    }
+
     const canvas = panelEl.querySelector("canvas");
-    if (!canvas) return null;
+    installChartHook();
 
-    // Coba Chart.getChart langsung, atau cari di Chart.instances
-    let chart = Chart.getChart(canvas);
-    if (!chart && Chart.instances) {
-      chart = Object.values(Chart.instances).find((c) => c.canvas === canvas);
+    let series = capturedCharts.get(canvas.id || canvas) || null;
+    if (!series && typeof Chart !== "undefined") {
+      const inst =
+        Chart.getChart(canvas) ||
+        (Chart.instances ? Object.values(Chart.instances).find((c) => c.canvas === canvas) : null);
+      if (inst) {
+        captureChartInstance(inst);
+        series = capturedCharts.get(canvas.id || canvas) || null;
+      }
     }
-    if (!chart || !chart.data || !Array.isArray(chart.data.labels) || !chart.data.datasets?.length) {
-      return null;
-    }
 
-    const ds = chart.data.datasets[0];
-    const labels = chart.data.labels.map((l) => String(l).trim());
-    const values = ds.data.map((v) => (typeof v === "object" && v !== null ? Number(v.y) : Number(v)));
-
-    return values.length >= 2 ? { labels, values } : null;
+    return { panelEl, series, metric };
   }
 
   function buildDynamicTrendNarrative(ctx, triggerEl, subjectLabel) {
-    const panelEl = triggerEl ? triggerEl.closest(".card, .panel, section, div[class*='card'], div[class*='panel']") || triggerEl.parentElement?.parentElement : null;
-    const metric = getPanelMetric(panelEl);
+    const { series, metric } = findPanelAndSeries(triggerEl);
     const isNominal = /ADHB|ADHK/i.test(metric);
-    const metricFullName =
-      /ADHB/i.test(metric)
-        ? "PDRB Atas Dasar Harga Berlaku (ADHB)"
-        : /ADHK/i.test(metric)
-        ? "PDRB Atas Dasar Harga Konstan 2010 (ADHK)"
-        : /YOY|Y-ON-Y/i.test(metric)
-        ? "Pertumbuhan Year-on-Year (YoY)"
-        : /QOQ|Q-TO-Q/i.test(metric)
-        ? "Pertumbuhan Quarter-to-Quarter (QoQ)"
-        : "Pertumbuhan Cumulative-to-Cumulative (C-to-C)";
+    const metricLabel = /ADHB/i.test(metric)
+      ? "PDRB ADHB (Harga Berlaku)"
+      : /ADHK/i.test(metric)
+      ? "PDRB ADHK (Harga Konstan 2010)"
+      : /YOY|Y-ON-Y/i.test(metric)
+      ? "Pertumbuhan Year-on-Year (YoY)"
+      : /QOQ|Q-TO-Q/i.test(metric)
+      ? "Pertumbuhan Quarter-to-Quarter (QoQ)"
+      : "Pertumbuhan Cumulative-to-Cumulative (C-to-C)";
 
-    const series = extractSeriesFromPanel(panelEl);
-
-    // Jika instance Chart.js tidak terekspos secara global, berikan deskripsi yang tepat sesuai metrik terpilih
-    if (!series) {
-      if (isNominal) {
-        return `
-          <div class="glossary-highlight-box">
-            <strong>📊 Indikator Aktif: ${metricFullName}</strong><br/>
-            Grafik garis ini menampilkan perkembangan <strong>nilai nominal nilai tambah ekonomi (Miliar Rupiah)</strong> ${subjectLabel} dari triwulan ke triwulan hingga periode <strong>${ctx.periode}</strong>.
-          </div>
-          <ul class="glossary-list">
-            <li><strong>Garis Menanjak:</strong> Menunjukkan peningkatan besaran nilai tambah ekonomi (Miliar Rupiah) dari satu triwulan ke triwulan berikutnya.</li>
-            <li><strong>Pola Gelombang Tahunan:</strong> Fluktuasi naik-turun antar-triwulan mencerminkan siklus musiman produksi dan aktivitas ekonomi daerah.</li>
-            <li><strong>Interaksi:</strong> Arahkan kursor pada titik di sepanjang garis untuk melihat angka pasti (Miliar Rupiah) pada setiap triwulan, atau ganti pilihan <code>${metric}</code> di pojok kanan panel ke <code>YoY</code>/<code>QoQ</code> untuk melihat grafik laju pertumbuhannya (%).</li>
-          </ul>
-        `;
-      }
-
+    if (!series || !series.values.length) {
       return `
         <div class="glossary-highlight-box">
-          <strong>📈 Indikator Aktif: ${metricFullName} (%)</strong><br/>
-          Grafik garis ini menampilkan lintasan <strong>laju pertumbuhan ekonomi (%)</strong> ${subjectLabel} dari triwulan ke triwulan hingga periode <strong>${ctx.periode}</strong>.
+          <strong>📊 ${metricLabel} — ${subjectLabel} (${ctx.periode})</strong><br/>
+          Data deret waktu sedang dimuat untuk periode <strong>${ctx.periode}</strong>. Silakan tutup dan klik kembali ikon <strong>?</strong> setelah grafik selesai dirender.
         </div>
-        <ul class="glossary-list">
-          <li><strong>Garis Menanjak:</strong> Menunjukkan akselerasi (laju pertumbuhan lebih cepat dibanding periode sebelumnya).</li>
-          <li><strong>Garis Menurun di atas 0%:</strong> Menunjukkan perlambatan laju tumbuh, namun ekonomi tetap berekspansi positif.</li>
-          <li><strong>Titik di Bawah 0%:</strong> Menunjukkan kontraksi ekonomi dibanding periode pembanding.</li>
-        </ul>
       `;
     }
 
-    // Jika data series Chart.js berhasil dibaca -> buat narasi otomatis berbasis angka riil!
     const { labels, values } = series;
-    let idx = labels.findIndex((lbl) => lbl.includes(ctx.tahun) && lbl.includes(ctx.triwulan));
+
+    // Cari indeks periode aktif pada sumbu X (cocokkan tahun & triwulan)
+    let idx = labels.findIndex((lbl) => {
+      const clean = lbl.replace(/\s+/g, " ").toUpperCase();
+      return clean.includes(ctx.tahun.toUpperCase()) && clean.includes(ctx.triwulan.toUpperCase());
+    });
     if (idx < 0) idx = values.length - 1;
 
     const currVal = values[idx];
     const currLbl = labels[idx];
-    const prevQVal = idx >= 1 ? values[idx - 1] : null;
+    const prevQVal = idx >= 1 && Number.isFinite(values[idx - 1]) ? values[idx - 1] : null;
     const prevQLbl = idx >= 1 ? labels[idx - 1] : null;
-    const prevYVal = idx >= 4 ? values[idx - 4] : null;
+    const prevYVal = idx >= 4 && Number.isFinite(values[idx - 4]) ? values[idx - 4] : null;
     const prevYLbl = idx >= 4 ? labels[idx - 4] : null;
 
+    // Cari titik terendah dan tertinggi sepanjang deret waktu yang tampil
     let minVal = Infinity, minLbl = "";
     let maxVal = -Infinity, maxLbl = "";
     values.forEach((v, i) => {
@@ -187,32 +229,33 @@
     if (prevQVal !== null && prevYVal !== null) {
       const upFromPrevQ = currVal > prevQVal;
       const upFromPrevY = currVal > prevYVal;
+
       if (upFromPrevQ && upFromPrevY) {
         statusHeadline = "Tren Naik & Terus Membaik";
         trendClass = "trend-up";
-        summarySentence = `Secara keseluruhan, grafik menunjukkan <strong>tren yang terus menanjak dan membaik</strong> dibandingkan triwulan sebelumnya maupun periode yang sama tahun lalu.`;
+        summarySentence = `Secara keseluruhan, grafik ${subjectLabel} menunjukkan <strong>tren yang terus menanjak dan membaik</strong> dibandingkan triwulan sebelumnya maupun periode yang sama tahun lalu.`;
       } else if (upFromPrevQ && !upFromPrevY) {
-        statusHeadline = "Menguat Dibanding Triwulan Lalu";
+        statusHeadline = "Menguat Dibanding Triwulan Sebelumnya";
         trendClass = "trend-up";
-        summarySentence = `Grafik menunjukkan <strong>peningkatan dibandingkan triwulan sebelumnya</strong>, meskipun posisinya masih berada di bawah capaian periode yang sama tahun lalu.`;
+        summarySentence = `Grafik ${subjectLabel} menunjukkan <strong>peningkatan dibandingkan triwulan sebelumnya</strong>, meskipun posisinya masih berada di bawah capaian periode yang sama tahun lalu.`;
       } else if (!upFromPrevQ && upFromPrevY) {
         statusHeadline = "Lebih Baik Dibanding Tahun Lalu";
-        summarySentence = `Grafik mengalami penyesuaian turun dibandingkan triwulan sebelumnya, namun secara tahunan posisinya <strong>tetap lebih tinggi</strong> dibanding periode yang sama tahun lalu.`;
+        summarySentence = `Grafik ${subjectLabel} mengalami penyesuaian turun dibandingkan triwulan sebelumnya, namun secara tahunan posisinya <strong>tetap lebih tinggi</strong> dibanding periode yang sama tahun lalu.`;
       } else {
         statusHeadline = "Tren Melandai / Menurun";
         trendClass = "trend-down";
-        summarySentence = `Grafik menunjukkan <strong>pergerakan menurun</strong> dibandingkan capaian triwulan sebelumnya maupun periode yang sama tahun lalu.`;
+        summarySentence = `Grafik ${subjectLabel} menunjukkan <strong>pergerakan menurun</strong> dibandingkan capaian triwulan sebelumnya maupun periode yang sama tahun lalu.`;
       }
     }
 
-    const qoqDetail =
+    const qoqLine =
       prevQVal !== null
         ? `<li><strong>Dibanding Triwulan Sebelumnya (${prevQLbl}):</strong> ${noun.charAt(0).toUpperCase() + noun.slice(1)} mencapai <strong>${fmt(currVal)}</strong>, ${
             currVal >= prevQVal ? "meningkat" : "menurun"
           } dari capaian ${prevQLbl} sebesar <strong>${fmt(prevQVal)}</strong>.</li>`
         : "";
 
-    const yoyDetail =
+    const yoyLine =
       prevYVal !== null
         ? `<li><strong>Dibanding Tahun Lalu (${prevYLbl}):</strong> Capaian ${currLbl} (<strong>${fmt(currVal)}</strong>) ${
             currVal >= prevYVal ? "lebih tinggi" : "lebih rendah"
@@ -221,18 +264,18 @@
 
     return `
       <div class="glossary-highlight-box ${trendClass}">
-        <strong>${isNominal ? "📊" : "📈"} ${metricFullName} — ${statusHeadline}</strong><br/>
+        <strong>${isNominal ? "📊" : "📈"} ${metricLabel} — ${statusHeadline}</strong><br/>
         ${summarySentence}
       </div>
       <ul class="glossary-list">
-        ${qoqDetail}
-        ${yoyDetail}
-        <li><strong>Titik Ekstrem Grafik:</strong> Nilai terendah sepanjang rentang grafik tercatat pada <strong>${minLbl} (${fmt(minVal)})</strong> dan tertinggi pada <strong>${maxLbl} (${fmt(maxVal)})</strong>.</li>
+        ${qoqLine}
+        ${yoyLine}
+        <li><strong>Titik Ekstrem Grafik:</strong> Nilai terendah tercatat pada <strong>${minLbl} (${fmt(minVal)})</strong> dan nilai tertinggi pada <strong>${maxLbl} (${fmt(maxVal)})</strong>.</li>
       </ul>
     `;
   }
 
-  // ==================== DEFINISI POPOVER PER KARTU & PANEL ====================
+  // ==================== 5. DEFINISI POPOVER PER INDIKATOR & PANEL ====================
   const GLOSSARY_DEFINITIONS = {
     adhb: {
       badge: "INDIKATOR NOMINAL",
@@ -290,7 +333,7 @@
       render: (ctx) => `
         <p>Mengukur persentase perubahan nilai tambah riil (<strong>PDRB ADHK 2010</strong>) pada triwulan berjalan dibandingkan dengan <strong>triwulan tepat sebelumnya</strong>.</p>
         <ul class="glossary-list">
-          <li>Menggambarkan <strong>momentum ekonomi jangka pendek</strong> antartriwulan dan dipengaruhi faktor musiman (panen, hari raya, belanja anggaran).</li>
+          <li>Menggambarkan <strong>momentum ekonomi jangka pendek</strong> antartriwulan dan dipengaruhi faktor musiman.</li>
         </ul>
         <div class="glossary-highlight-box">
           <strong>📌 Capaian ${ctx.wilayah} (${ctx.periode}):</strong><br/>
@@ -326,8 +369,8 @@
       badge: "ANALISIS TREN SEKTORAL",
       title: "Bacaan Grafik Series Kategori / Komponen",
       render: (ctx, triggerEl) => {
-        const panelEl = triggerEl?.closest(".card, .panel, section") || document;
-        const catSelect = panelEl.querySelector("select");
+        const { panelEl } = findPanelAndSeries(triggerEl);
+        const catSelect = panelEl ? Array.from(panelEl.querySelectorAll("select"))[0] : null;
         const catName = catSelect ? catSelect.options[catSelect.selectedIndex]?.text || "Kategori Terpilih" : "Kategori Terpilih";
         return buildDynamicTrendNarrative(ctx, triggerEl, `${catName} (${ctx.wilayah})`);
       },
@@ -384,7 +427,7 @@
     },
   };
 
-  // ==================== MODAL GLOSARIUM LENGKAP ====================
+  // ==================== 6. MODAL GLOSARIUM LENGKAP ====================
   const FULL_GLOSSARY_TABS = {
     konsep: [
       {
@@ -424,7 +467,7 @@
       .join("");
   }
 
-  // ==================== KONTROL POPOVER & MODAL ====================
+  // ==================== 7. KONTROL POSISI POPOVER & MODAL ====================
   function positionPopover(triggerEl) {
     if (!popover || !triggerEl) return;
     const rect = triggerEl.getBoundingClientRect();
@@ -496,7 +539,7 @@
     modal.setAttribute("aria-hidden", "true");
   }
 
-  // ==================== AUTO-INJECT TOMBOL '?' (KPI + GRAFIK + PETA) ====================
+  // ==================== 8. AUTO-INJECT TOMBOL '?' KE KPI, GRAFIK & PETA ====================
   function createTriggerButton(key) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -532,14 +575,12 @@
       const matched = rules.find((r) => r.regex.test(txt));
       if (!matched) return;
 
-      // Hindari duplikasi jika sudah ada tombol '?' di elemen ini atau induknya
       if (node.querySelector(".glossary-trigger") || node.parentElement?.querySelector(":scope > .glossary-trigger")) {
         return;
       }
 
-      // Untuk kartu KPI (teks uppercase pendek), taruh sejajar di sebelah kanan judul kartu
       if (/^(adhb|adhk|yoy|qoq|ctoc)$/.test(matched.key)) {
-        node.style.display = "inline-flex";
+        node.style.display = "flex";
         node.style.alignItems = "center";
         node.style.justifyContent = "space-between";
         node.style.width = "100%";
@@ -549,7 +590,7 @@
     });
   }
 
-  // ==================== EVENT LISTENERS ====================
+  // ==================== 9. EVENT LISTENERS ====================
   document.addEventListener("click", (e) => {
     const trigger = e.target.closest(".glossary-trigger");
     if (trigger) {
@@ -589,8 +630,12 @@
   });
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", autoAttachTriggers);
+    document.addEventListener("DOMContentLoaded", () => {
+      installChartHook();
+      autoAttachTriggers();
+    });
   } else {
+    installChartHook();
     autoAttachTriggers();
   }
 })();
