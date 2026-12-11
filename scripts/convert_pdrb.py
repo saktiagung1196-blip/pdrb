@@ -25,6 +25,17 @@ SECTOR_MAP = {
     17: "R, S, T, U. Jasa lainnya",
 }
 
+EXP_MAP = {
+    1: "1. Pengeluaran Konsumsi Rumah Tangga",
+    2: "2. Pengeluaran Konsumsi LNPRT",
+    3: "3. Pengeluaran Konsumsi Pemerintah",
+    4: "4. Pembentukan Modal Tetap Bruto",
+    5: "5. Perubahan Inventori",
+    6: "6. Ekspor Luar Negeri",
+    7: "7. Impor Luar Negeri (-)",
+    8: "8. Net Ekspor Antar Daerah",
+}
+
 ROMAN_OR_LETTER_TO_IDX = {
     "A": 1, "B": 2, "C": 3, "D": 4, "E": 5, "F": 6, "G": 7, "H": 8, "I": 9,
     "J": 10, "K": 11, "L": 12, "M, N": 13, "M,N": 13, "O": 14, "P": 15,
@@ -59,7 +70,15 @@ Q_ORDER = {"Triwulan I": 1, "Triwulan II": 2, "Triwulan III": 3, "Triwulan IV": 
 def clean_region_filename(wilayah: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]+", "_", wilayah)
 
-def read_xlsx_safe(filepath: str):
+def col_to_idx(ref: str) -> int:
+    letters = "".join(ch for ch in ref if ch.isalpha())
+    n = 0
+    for ch in letters:
+        n = n * 26 + (ord(ch.upper()) - ord("A") + 1)
+    return max(0, n - 1)
+
+def read_xlsx_all_sheets(filepath: str):
+    sheets_out = []
     with zipfile.ZipFile(filepath, "r") as z:
         strings = []
         if "xl/sharedStrings.xml" in z.namelist():
@@ -68,47 +87,83 @@ def read_xlsx_safe(filepath: str):
                 texts = [t.text or "" for t in si.iter() if t.tag.endswith("}t")]
                 strings.append("".join(texts))
         sheet_files = sorted([n for n in z.namelist() if n.startswith("xl/worksheets/sheet")])
-        sroot = ET.fromstring(z.read(sheet_files[0]))
-        rows = []
-        for row in sroot.iter():
-            if row.tag.endswith("}row"):
-                vals = []
-                for c in row:
-                    t = c.attrib.get("t")
-                    v_el = next((ch for ch in c if ch.tag.endswith("}v")), None)
-                    val = v_el.text if v_el is not None else None
-                    if t == "s" and val is not None:
-                        val = strings[int(val)].strip()
-                    elif val is not None:
-                        try:
-                            val = float(val)
-                        except ValueError:
-                            val = val.strip()
-                    vals.append(val)
-                if any(v is not None and v != "" for v in vals):
-                    rows.append(vals)
-    return rows
+        for sf in sheet_files:
+            sroot = ET.fromstring(z.read(sf))
+            rows = []
+            for row in sroot.iter():
+                if row.tag.endswith("}row"):
+                    row_dict = {}
+                    max_c = 0
+                    for c in row:
+                        ref = c.attrib.get("r", "")
+                        ci = col_to_idx(ref) if ref else len(row_dict)
+                        max_c = max(max_c, ci)
+                        t = c.attrib.get("t")
+                        v_el = next((ch for ch in c if ch.tag.endswith("}v")), None)
+                        val = v_el.text if v_el is not None else None
+                        if t == "s" and val is not None:
+                            val = strings[int(val)].strip()
+                        elif t == "inlineStr":
+                            texts = [tx.text or "" for tx in c.iter() if tx.tag.endswith("}t")]
+                            val = "".join(texts).strip()
+                        elif val is not None:
+                            try:
+                                val = float(val)
+                            except ValueError:
+                                val = val.strip()
+                        row_dict[ci] = val
+                    vals = [row_dict.get(i) for i in range(max_c + 1)]
+                    if any(v is not None and v != "" for v in vals):
+                        rows.append(vals)
+            if rows:
+                sheets_out.append((sf, rows))
+    return sheets_out
 
-def detect_region_and_unit(raw_rows, filepath: str):
-    title = str(raw_rows[0][0]) if raw_rows and raw_rows[0] else ""
-    combined = f"{title} {Path(filepath).name}".upper()
+def detect_sheet_meta(raw_rows, filepath: str):
+    r0_text = " ".join(str(x) for x in raw_rows[0] if x is not None) if raw_rows else ""
+    combined = f"{r0_text} {Path(filepath).name}".upper()
     unit_mult = 1000.0 if ("MILYAR" in combined or "MILIAR" in combined) else 1.0
+    approach = "PENGELUARAN" if "PENGELUARAN" in combined else "LAPANGAN_USAHA"
+    price_type = None
+    if "ADHB" in combined or "3.1" in combined or "BERLAKU" in combined:
+        price_type = "adhb"
+    elif "ADHK" in combined or "3.2" in combined or "KONSTAN" in combined:
+        price_type = "adhk"
+
     compact = re.sub(r"\s+", "", combined)
     for key, info in REGION_ALIASES.items():
         if key.replace(" ", "") in compact:
-            return info[0], info[1], info[2], unit_mult
-    return None, None, None, unit_mult
+            return info[0], info[1], info[2], unit_mult, approach, price_type
+    if "PROVINSI" in combined:
+        return "PROV", "Provinsi Riau", "1400", unit_mult, approach, price_type
+    return None, None, None, unit_mult, approach, price_type
 
-def parse_table(raw_rows, unit_mult: float):
-    hdr = raw_rows[1]
+def parse_table(raw_rows, unit_mult: float, approach: str):
+    hdr_idx = 1
+    for i in range(min(5, len(raw_rows))):
+        if any(isinstance(c, str) and re.match(r"^\d{4}Q[1-4]$", c.strip()) for c in raw_rows[i]):
+            hdr_idx = i
+            break
+    hdr = raw_rows[hdr_idx]
     out = {}
-    for r in raw_rows[2:]:
+    valid_map = EXP_MAP if approach == "PENGELUARAN" else SECTOR_MAP
+
+    for r in raw_rows[hdr_idx + 1:]:
         padded = r + [None] * (len(hdr) - len(r))
-        cat = str(padded[0]).strip()
-        vals = {
-            str(hdr[i]).strip(): (float(padded[i]) * unit_mult) if isinstance(padded[i], (int, float)) else None
-            for i in range(1, len(hdr))
-        }
+        cat = str(padded[0] or "").strip()
+        if not cat or cat.lower().startswith("catatan"):
+            continue
+        vals = {}
+        for i in range(1, len(hdr)):
+            col_name = str(hdr[i] or "").strip()
+            if not col_name:
+                continue
+            cell = padded[i]
+            if isinstance(cell, (int, float)):
+                vals[col_name] = float(cell) * unit_mult
+            else:
+                vals[col_name] = None
+
         up_cat = cat.upper()
         if "P D R B" in up_cat or up_cat == "PDRB":
             out["TOTAL"] = vals
@@ -116,11 +171,12 @@ def parse_table(raw_rows, unit_mult: float):
 
         parts = [p.strip() for p in cat.split(".")]
         first_tok = parts[0]
-        if first_tok.isdigit() and int(first_tok) in SECTOR_MAP:
+        if first_tok.isdigit() and int(first_tok) in valid_map:
             out[int(first_tok)] = vals
-        elif first_tok.upper() in ROMAN_OR_LETTER_TO_IDX and (len(parts) < 2 or not parts[1].isdigit()):
+        elif approach == "LAPANGAN_USAHA" and first_tok.upper() in ROMAN_OR_LETTER_TO_IDX and (len(parts) < 2 or not parts[1].isdigit()):
             out[ROMAN_OR_LETTER_TO_IDX[first_tok.upper()]] = vals
-    return out, [str(h).strip() for h in hdr[1:]]
+
+    return out, [str(h).strip() for h in hdr[1:] if h is not None]
 
 def match_sector_idx(name: str):
     prefix = name.split(".")[0].strip()
@@ -206,6 +262,124 @@ def normalize_pre2025_kab_units(data_dir: Path):
                     mf.write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         except Exception:
             pass
+
+def process_pengeluaran(rtype: str, base_wil: str, wilayah: str, kode_wil: str, adhb_tbl, adhk_tbl, cols, data_dir: Path):
+    valid_qcols = sorted([
+        c for c in cols
+        if len(c) == 6 and c[4] == "Q"
+        and adhb_tbl.get("TOTAL", {}).get(c) is not None
+        and adhk_tbl.get("TOTAL", {}).get(c) is not None
+    ])
+    if not valid_qcols:
+        return
+
+    w_clean = clean_region_filename(wilayah)
+    tot_adhk_map = {}
+    comp_adhk_map = {}
+
+    for qcol in valid_qcols:
+        yr = int(qcol[:4])
+        _, qname, _ = Q_INFO[qcol[4:]]
+        tot_adhk_map[(yr, qname)] = float(adhk_tbl["TOTAL"][qcol])
+        for idx in range(1, 9):
+            if idx in adhk_tbl and adhk_tbl[idx].get(qcol) is not None:
+                comp_adhk_map[(yr, qname, idx)] = float(adhk_tbl[idx][qcol])
+
+    for qcol in valid_qcols:
+        yr = int(qcol[:4])
+        qnum, qname, qshort = Q_INFO[qcol[4:]]
+        key_str = f"{yr}_{qname.replace(' ', '_')}"
+        target_json = (data_dir / f"provinsi_{key_str}.json") if rtype == "PROV" else (data_dir / f"kab_{key_str}_{w_clean}.json")
+        if not target_json.exists():
+            continue
+
+        payload = json.loads(target_json.read_text(encoding="utf-8"))
+        tot_adhb = float(adhb_tbl["TOTAL"][qcol])
+        tot_adhk = float(adhk_tbl["TOTAL"][qcol])
+
+        tot_prev_yoy = tot_adhk_map.get((yr - 1, qname))
+        prev_q_key = (yr - 1, "Triwulan IV") if qnum == 1 else (yr, Q_NAMES[qnum - 2])
+        tot_prev_qoq = tot_adhk_map.get(prev_q_key)
+        tot_prev_ctc_list = [tot_adhk_map.get((yr - 1, Q_NAMES[i - 1])) for i in range(1, qnum + 1)]
+        tot_prev_ctc = sum(tot_prev_ctc_list) if all(v is not None for v in tot_prev_ctc_list) else None
+
+        items = []
+        sog_yoy, sog_qoq, sog_ctc = [], [], []
+        dist_adhb, dist_adhk, cat_yoy, cat_qoq, cat_ctc = [], [], [], [], []
+
+        for idx in range(1, 9):
+            if idx not in adhb_tbl or idx not in adhk_tbl:
+                continue
+            cname = EXP_MAP[idx]
+            s_adhb = adhb_tbl[idx].get(qcol)
+            s_adhk = adhk_tbl[idx].get(qcol)
+            if s_adhb is None or s_adhk is None:
+                continue
+
+            sign = -1.0 if idx == 7 else 1.0
+
+            prev_s_yoy = comp_adhk_map.get((yr - 1, qname, idx))
+            s_yoy = ((s_adhk / prev_s_yoy) - 1.0) * 100.0 if prev_s_yoy else None
+            sg_yoy = (sign * (s_adhk - prev_s_yoy) / tot_prev_yoy) * 100.0 if (prev_s_yoy is not None and tot_prev_yoy) else None
+
+            prev_s_qoq = comp_adhk_map.get((prev_q_key[0], prev_q_key[1], idx))
+            s_qoq = ((s_adhk / prev_s_qoq) - 1.0) * 100.0 if prev_s_qoq else None
+            sg_qoq = (sign * (s_adhk - prev_s_qoq) / tot_prev_qoq) * 100.0 if (prev_s_qoq is not None and tot_prev_qoq) else None
+
+            s_curr_list = [comp_adhk_map.get((yr, Q_NAMES[i - 1], idx)) for i in range(1, qnum + 1)]
+            s_prev_list = [comp_adhk_map.get((yr - 1, Q_NAMES[i - 1], idx)) for i in range(1, qnum + 1)]
+            if all(v is not None for v in s_curr_list) and all(v is not None for v in s_prev_list):
+                sum_curr, sum_prev = sum(s_curr_list), sum(s_prev_list)
+                s_ctc = ((sum_curr / sum_prev) - 1.0) * 100.0 if sum_prev else None
+                sg_ctc = (sign * (sum_curr - sum_prev) / tot_prev_ctc) * 100.0 if tot_prev_ctc else None
+            else:
+                s_ctc, sg_ctc = None, None
+
+            d_adhb = (sign * s_adhb / tot_adhb) * 100.0
+            d_adhk = (sign * s_adhk / tot_adhk) * 100.0
+
+            items.append({
+                "lapangan_usaha": cname,
+                "adhb": s_adhb,
+                "adhk": s_adhk,
+                "yoy": s_yoy,
+                "qoq": s_qoq,
+                "ctc": s_ctc,
+                "distribusi": d_adhb,
+                "distribusi_adhk": d_adhk,
+            })
+            dist_adhb.append({"lapangan_usaha": cname, "nilai": d_adhb})
+            dist_adhk.append({"lapangan_usaha": cname, "nilai": d_adhk})
+            if s_yoy is not None:
+                cat_yoy.append({"lapangan_usaha": cname, "nilai": s_yoy})
+            if s_qoq is not None:
+                cat_qoq.append({"lapangan_usaha": cname, "nilai": s_qoq})
+            if s_ctc is not None:
+                cat_ctc.append({"lapangan_usaha": cname, "nilai": s_ctc})
+            if sg_yoy is not None:
+                sog_yoy.append({"lapangan_usaha": cname, "source_growth": sg_yoy})
+            if sg_qoq is not None:
+                sog_qoq.append({"lapangan_usaha": cname, "source_growth": sg_qoq})
+            if sg_ctc is not None:
+                sog_ctc.append({"lapangan_usaha": cname, "source_growth": sg_ctc})
+
+        payload["pengeluaran"] = {
+            "sectors": items,
+            "categories": {
+                "distribusi_adhb": dist_adhb,
+                "distribusi_adhk": dist_adhk,
+                "yoy": cat_yoy,
+                "qoq": cat_qoq,
+                "ctc": cat_ctc,
+            },
+            "sog": {
+                "Y-on-Y": sog_yoy,
+                "Q-to-Q": sog_qoq,
+                "C-to-C": sog_ctc,
+            },
+        }
+        target_json.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"[PENGELUARAN - {wilayah}] Berhasil menyisipkan data pengeluaran untuk {len(valid_qcols)} triwulan.")
 
 def process_province(adhb_tbl, adhk_tbl, cols, data_dir: Path, all_periods_found: set):
     hist_map = {}
@@ -316,6 +490,8 @@ def process_province(adhb_tbl, adhk_tbl, cols, data_dir: Path, all_periods_found
             if sg_ctc is not None:
                 sog_ctc.append({"lapangan_usaha": sec_name, "source_growth": sg_ctc})
 
+        out_file = data_dir / f"provinsi_{yr}_{qname.replace(' ', '_')}.json"
+        existing_payload = json.loads(out_file.read_text(encoding="utf-8")) if out_file.exists() else {}
         payload = {
             "period": {"year": yr, "quarter": qname, "label": f"{qshort} {yr}"},
             "kpi": {
@@ -330,7 +506,8 @@ def process_province(adhb_tbl, adhk_tbl, cols, data_dir: Path, all_periods_found
             "sog": {"Y-on-Y": sog_yoy, "Q-to-Q": sog_qoq, "C-to-C": sog_ctc},
             "metric": "adhk"
         }
-        out_file = data_dir / f"provinsi_{yr}_{qname.replace(' ', '_')}.json"
+        if "pengeluaran" in existing_payload:
+            payload["pengeluaran"] = existing_payload["pengeluaran"]
         out_file.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         print(f"[PROVINSI] Tersimpan: {out_file}")
 
@@ -504,6 +681,8 @@ def process_kabkota(base_wil: str, wilayah: str, kode_wil: str, adhb_tbl, adhk_t
             for r in updated_map_rows
         ]
 
+        out_kab = data_dir / f"kab_{key_str}_{w_clean}.json"
+        existing_kab = json.loads(out_kab.read_text(encoding="utf-8")) if out_kab.exists() else {}
         contrib = map_by_w[wilayah]["kontribusi"]
         kab_payload = {
             "period": {"year": yr, "quarter": qname, "label": f"{qshort} {yr}"},
@@ -533,8 +712,9 @@ def process_kabkota(base_wil: str, wilayah: str, kode_wil: str, adhb_tbl, adhk_t
             "sectors": sectors_raw,
             "comparison": comparison
         }
+        if "pengeluaran" in existing_kab:
+            kab_payload["pengeluaran"] = existing_kab["pengeluaran"]
 
-        out_kab = data_dir / f"kab_{key_str}_{w_clean}.json"
         out_kab.write_text(json.dumps(kab_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         print(f"[{wilayah}] Tersimpan: {out_kab}")
 
@@ -694,34 +874,36 @@ def main():
     grouped = {}
     for fp in sorted(glob.glob("excel/*.xlsx")):
         try:
-            raw = read_xlsx_safe(fp)
-            rtype, base_wil, kode_wil, unit_mult = detect_region_and_unit(raw, fp)
-            if not rtype:
-                continue
-            wilayah = base_wil if rtype == "PROV" else resolve_meta_kab_name(base_wil, meta_kabs)
-            tbl, cols = parse_table(raw, unit_mult)
-            up_name = Path(fp).name.upper()
-            title_up = str(raw[0][0]).upper() if raw and raw[0] else ""
-            if "ADHB" in up_name or "3.1" in up_name or "ADHB" in title_up:
-                grouped.setdefault((rtype, base_wil, wilayah, kode_wil), {})["adhb"] = (tbl, cols)
-            elif "ADHK" in up_name or "3.2" in up_name or "ADHK" in title_up:
-                grouped.setdefault((rtype, base_wil, wilayah, kode_wil), {})["adhk"] = (tbl, cols)
+            for sf, raw in read_xlsx_all_sheets(fp):
+                rtype, base_wil, kode_wil, unit_mult, approach, price_type = detect_sheet_meta(raw, fp)
+                if not rtype or not price_type:
+                    continue
+                wilayah = base_wil if rtype == "PROV" else resolve_meta_kab_name(base_wil, meta_kabs)
+                tbl, cols = parse_table(raw, unit_mult, approach)
+                grouped.setdefault((approach, rtype, base_wil, wilayah, kode_wil), {})[price_type] = (tbl, cols)
         except Exception as e:
             print(f"Lewati {fp}: {e}")
 
     all_periods_found = set()
-    for (rtype, base_wil, wilayah, kode_wil), pair in grouped.items():
+    for (approach, rtype, base_wil, wilayah, kode_wil), pair in grouped.items():
         if "adhb" not in pair or "adhk" not in pair:
-            print(f"Pasangan ADHB/ADHK belum lengkap untuk {wilayah}, dilewati.")
+            print(f"Pasangan ADHB/ADHK belum lengkap untuk {wilayah} ({approach}), dilewati.")
             continue
         adhb_tbl, cols = pair["adhb"]
         adhk_tbl, _ = pair["adhk"]
-        if rtype == "PROV":
-            process_province(adhb_tbl, adhk_tbl, cols, data_dir, all_periods_found)
-        else:
-            process_kabkota(base_wil, wilayah, kode_wil, adhb_tbl, adhk_tbl, cols, data_dir, all_periods_found)
+        if approach == "LAPANGAN_USAHA":
+            if rtype == "PROV":
+                process_province(adhb_tbl, adhk_tbl, cols, data_dir, all_periods_found)
+            else:
+                process_kabkota(base_wil, wilayah, kode_wil, adhb_tbl, adhk_tbl, cols, data_dir, all_periods_found)
 
     reconcile_all_existing_jsons(data_dir, meta_kabs)
+
+    for (approach, rtype, base_wil, wilayah, kode_wil), pair in grouped.items():
+        if approach == "PENGELUARAN" and "adhb" in pair and "adhk" in pair:
+            adhb_tbl, cols = pair["adhb"]
+            adhk_tbl, _ = pair["adhk"]
+            process_pengeluaran(rtype, base_wil, wilayah, kode_wil, adhb_tbl, adhk_tbl, cols, data_dir)
 
     if meta_path.exists() and all_periods_found:
         periods = meta.get("periods", [])
