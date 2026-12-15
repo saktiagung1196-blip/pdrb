@@ -1,5 +1,5 @@
 /**
- * Modul Analisis Ekonomi Regional Lanjutan
+ * Modul Analisis Ekonomi Regional Lanjutan (v2)
  * Tipologi Klassen (4 Kuadran), Location Quotient (LQ), & Shift-Share Analysis
  * Dashboard PDRB Provinsi Riau & 12 Kabupaten/Kota
  */
@@ -66,58 +66,103 @@
     const yearEl = document.getElementById("year");
     const quarterEl = document.getElementById("quarter");
     const year = yearEl ? yearEl.value : "2026";
-    const quarterRaw = quarterEl ? (quarterEl.options[quarterEl.selectedIndex]?.text || quarterEl.value).trim() : "TW III";
+    const quarterRaw = quarterEl
+      ? (quarterEl.options[quarterEl.selectedIndex]?.text || quarterEl.value).trim()
+      : "TW III";
     const quarterFile = QUARTER_ROMAN_TO_TEXT[quarterRaw] || quarterRaw.replace(/\s+/g, "_");
     return { year, quarterRaw, quarterFile, prevYear: String(Number(year) - 1) };
   }
 
-  // Ekstrak struktur Lapangan Usaha dari JSON (adaptif terhadap variasi struktur JSON)
+  // Ekstraktor cerdas untuk semua variasi struktur JSON di docs/data/
   function extractLapus(json, base = "adhk") {
     if (!json) return { total: 0, yoy: 0, sectors: [] };
 
     const lu = json.lapangan_usaha || json.data?.lapangan_usaha || json;
-    const rawItems =
-      lu.items ||
-      lu.kategori ||
-      lu.rows ||
-      lu.data ||
-      (Array.isArray(lu) ? lu : []);
-
     const sectors = [];
     let total = 0;
 
-    rawItems.forEach((item) => {
-      const name = item.nama || item.kategori || item.uraian || item.name || item.label || "";
-      if (!name || /^total|jumlah|pdrb/i.test(name.trim())) return;
-
-      const val = Number(
-        base === "adhb"
-          ? item.adhb ?? item.nilai_adhb ?? item.value_adhb ?? item.adhk ?? 0
-          : item.adhk ?? item.nilai_adhk ?? item.value_adhk ?? item.adhb ?? 0
-      );
-
-      if (Number.isFinite(val)) {
-        sectors.push({
-          kode: item.kode || "",
-          nama: name.trim(),
-          val,
-          yoy: Number(item.yoy ?? item.pertumbuhan_yoy ?? NaN),
-        });
-        total += val;
+    // 1. Cari array rincian kategori di level mana pun
+    let rawArray = null;
+    if (Array.isArray(lu)) {
+      rawArray = lu;
+    } else if (typeof lu === "object") {
+      for (const k of ["items", "kategori", "rows", "data", "sectors", "rincian", "series", "detail"]) {
+        if (Array.isArray(lu[k]) && lu[k].length > 0) {
+          rawArray = lu[k];
+          break;
+        }
       }
-    });
+      // Cari array pertama di dalam object lu yang berisi objek kategori
+      if (!rawArray) {
+        for (const val of Object.values(lu)) {
+          if (Array.isArray(val) && val.length >= 5 && typeof val[0] === "object") {
+            rawArray = val;
+            break;
+          }
+        }
+      }
+    }
+
+    if (rawArray) {
+      rawArray.forEach((item) => {
+        if (!item || typeof item !== "object") return;
+        const name =
+          item.nama ||
+          item.kategori ||
+          item.uraian ||
+          item.name ||
+          item.label ||
+          item.sektor ||
+          item.lapangan_usaha ||
+          "";
+        if (!name || /^(total|jumlah|pdrb\b)/i.test(String(name).trim())) return;
+
+        const val = Number(
+          base === "adhb"
+            ? item.adhb ?? item.nilai_adhb ?? item.value_adhb ?? item.val_adhb ?? item.adhk ?? 0
+            : item.adhk ?? item.nilai_adhk ?? item.value_adhk ?? item.val_adhk ?? item.adhb ?? 0
+        );
+
+        if (Number.isFinite(val)) {
+          sectors.push({
+            nama: String(name).trim(),
+            val,
+            yoy: Number(item.yoy ?? item.pertumbuhan_yoy ?? NaN),
+          });
+          total += val;
+        }
+      });
+    } else if (typeof lu === "object") {
+      // 2. Fallback jika rincian disimpan sebagai dictionary { "A. Pertanian...": { adhk: ..., adhb: ... } }
+      Object.entries(lu).forEach(([key, obj]) => {
+        if (!obj || typeof obj !== "object" || Array.isArray(obj)) return;
+        if (/^(summary|kpi|total|jumlah|meta|periode|wilayah)$/i.test(key.trim())) return;
+        const val = Number(base === "adhb" ? obj.adhb ?? obj.nilai_adhb : obj.adhk ?? obj.nilai_adhk);
+        if (Number.isFinite(val) && val > 0) {
+          sectors.push({
+            nama: key.trim(),
+            val,
+            yoy: Number(obj.yoy ?? NaN),
+          });
+          total += val;
+        }
+      });
+    }
 
     const summary = lu.summary || lu.kpi || json.summary || json.kpi || {};
-    const explicitTotal = Number(base === "adhb" ? summary.adhb ?? lu.total_adhb : summary.adhk ?? lu.total_adhk);
+    const explicitTotal = Number(
+      base === "adhb"
+        ? summary.adhb ?? lu.total_adhb ?? json.adhb
+        : summary.adhk ?? lu.total_adhk ?? json.adhk
+    );
     if (Number.isFinite(explicitTotal) && explicitTotal > 0) total = explicitTotal;
 
-    const yoy = Number(summary.yoy ?? summary.pertumbuhan_yoy ?? lu.yoy ?? NaN);
+    const yoy = Number(summary.yoy ?? summary.pertumbuhan_yoy ?? lu.yoy ?? json.yoy ?? NaN);
     return { total, yoy, sectors };
   }
 
   async function loadWilayahJson(wilayah, year, quarterFile) {
     const slug = toSlug(wilayah);
-    // Coba beberapa pola nama file yang umum dipakai di folder docs/data
     const candidates =
       wilayah === "Provinsi Riau"
         ? [
@@ -148,7 +193,6 @@
       periodNote.textContent = `Periode Analisis: ${quarterRaw} ${year} (Pembanding YoY: ${quarterRaw} ${prevYear})`;
     }
 
-    // Muat data Provinsi (tahun aktif & tahun lalu) serta seluruh 12 Kab/Kota
     const [provCurrRaw, provPrevRaw, ...kabCurrRaws] = await Promise.all([
       loadWilayahJson("Provinsi Riau", year, quarterFile),
       loadWilayahJson("Provinsi Riau", prevYear, quarterFile),
@@ -159,15 +203,7 @@
 
     const provCurr = extractLapus(provCurrRaw, base);
     const provPrev = extractLapus(provPrevRaw, base);
-    const provGrowth =
-      Number.isFinite(provCurr.yoy) && provCurr.yoy !== 0
-        ? provCurr.yoy
-        : provPrev.total > 0
-        ? ((provCurr.total / provPrev.total) - 1) * 100
-        : 0;
 
-    // 1. Hitung posisi Klassen untuk 12 Kabupaten/Kota
-    const klassenPoints = [];
     let sumKabTotal = 0;
     const kabParsedList = KAB_LIST.map((nama, idx) => {
       const curr = extractLapus(kabCurrRaws[idx], base);
@@ -183,9 +219,15 @@
     });
 
     const refTotal = provCurr.total > 0 ? provCurr.total : sumKabTotal;
-    const avgShare = 100 / KAB_LIST.length; // ~8,33% rata-rata pangsa kabupaten/kota
+    const provGrowth =
+      Number.isFinite(provCurr.yoy) && provCurr.yoy !== 0
+        ? provCurr.yoy
+        : provPrev.total > 0
+        ? ((provCurr.total / provPrev.total) - 1) * 100
+        : kabParsedList.reduce((acc, k) => acc + k.growth, 0) / KAB_LIST.length;
 
-    kabParsedList.forEach((item) => {
+    const avgShare = 100 / KAB_LIST.length;
+    const klassenPoints = kabParsedList.map((item) => {
       const share = refTotal > 0 ? (item.curr.total / refTotal) * 100 : 0;
       let kuadran = "Kuadran IV (Relatif Tertinggal)";
       let color = "#ef4444";
@@ -199,21 +241,20 @@
         kuadran = "Kuadran III (Berkembang Cepat)";
         color = "#eab308";
       }
-      klassenPoints.push({
+      return {
         nama: item.nama,
         x: Number(item.growth.toFixed(2)),
         y: Number(share.toFixed(2)),
         kuadran,
         color,
-      });
+      };
     });
 
-    // 2. Hitung LQ & Shift-Share untuk Kabupaten/Kota Terpilih
     const targetIdx = Math.max(0, KAB_LIST.indexOf(selectedKab));
     const targetKab = kabParsedList[targetIdx];
     const targetKlassen = klassenPoints[targetIdx];
 
-    // Gunakan agregat 12 kab jika file prov tidak memiliki rincian sektor
+    // Susun peta referensi sektor Provinsi Riau (dari file provinsi atau agregasi 12 kab/kota)
     const provSectorsMap = new Map();
     if (provCurr.sectors.length > 0) {
       provCurr.sectors.forEach((s) => {
@@ -234,7 +275,7 @@
 
     const totalProvCurr = Array.from(provSectorsMap.values()).reduce((a, b) => a + b.curr, 0) || refTotal;
     const totalProvPrev = Array.from(provSectorsMap.values()).reduce((a, b) => a + b.prev, 0) || provPrev.total;
-    const rProvTotal = totalProvPrev > 0 ? (totalProvCurr - totalProvPrev) / totalProvPrev : 0;
+    const rProvTotal = totalProvPrev > 0 ? (totalProvCurr - totalProvPrev) / totalProvPrev : provGrowth / 100;
 
     const sectorAnalysis = targetKab.curr.sectors.map((s) => {
       const prevS = targetKab.prev.sectors.find((p) => p.nama === s.nama);
@@ -249,7 +290,6 @@
       const r_i = provS.prev > 0 ? (provS.curr - provS.prev) / provS.prev : rProvTotal;
       const r_ij = e_ij_0 > 0 ? (e_ij_t - e_ij_0) / e_ij_0 : 0;
 
-      // Shift-Share dalam Miliar Rupiah (YoY)
       const regShare = e_ij_0 * rProvTotal;
       const propShift = e_ij_0 * (r_i - rProvTotal);
       const diffShift = e_ij_0 * (r_ij - r_i);
@@ -314,9 +354,12 @@
     if (!canvas || typeof Chart === "undefined") return;
     if (klassenChart) klassenChart.destroy();
 
-    const quadrantLinesPlugin = {
-      id: "quadrantLines",
-      beforeDatasetsDraw(chart) {
+    const plugins = [];
+    if (typeof ChartDataLabels !== "undefined") plugins.push(ChartDataLabels);
+
+    plugins.push({
+      id: "quadrantLinesAndLabels",
+      afterDatasetsDraw(chart) {
         const { ctx, chartArea, scales } = chart;
         if (!chartArea || !scales.x || !scales.y) return;
         const xMid = scales.x.getPixelForValue(provGrowth);
@@ -340,8 +383,21 @@
           ctx.stroke();
         }
         ctx.restore();
+
+        // Gambar label nama wilayah di atas setiap titik (anti-gagal tanpa tergantung plugin)
+        const meta = chart.getDatasetMeta(0);
+        ctx.save();
+        ctx.font = "600 11px Inter, sans-serif";
+        ctx.textAlign = "center";
+        meta.data.forEach((el, i) => {
+          const p = points[i];
+          if (!p) return;
+          ctx.fillStyle = p.nama === selectedKab ? "#0f172a" : "#334155";
+          ctx.fillText(p.nama, el.x, el.y - 12);
+        });
+        ctx.restore();
       },
-    };
+    });
 
     klassenChart = new Chart(canvas, {
       type: "scatter",
@@ -361,16 +417,10 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        layout: { padding: { top: 20, right: 24 } },
         plugins: {
           legend: { display: false },
-          datalabels: {
-            display: true,
-            align: "top",
-            offset: 4,
-            font: { size: 11, weight: "600" },
-            color: "#1e293b",
-            formatter: (v) => v.nama,
-          },
+          datalabels: { display: false },
           tooltip: {
             callbacks: {
               label: (ctx) => {
@@ -392,7 +442,7 @@
           },
         },
       },
-      plugins: [quadrantLinesPlugin],
+      plugins,
     });
   }
 
@@ -425,14 +475,7 @@
         maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
-          datalabels: {
-            display: true,
-            anchor: "end",
-            align: "right",
-            font: { size: 10.5, weight: "600" },
-            color: "#334155",
-            formatter: (v) => formatIndo(v, 2),
-          },
+          datalabels: { display: false },
           tooltip: {
             callbacks: {
               label: (ctx) => {
@@ -507,6 +550,11 @@
     if (titleEl) titleEl.textContent = `Tabel Detail LQ & Shift-Share — ${selectedKab} (${quarterRaw} ${year})`;
     if (!tbody) return;
 
+    if (sectorAnalysis.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:16px">Rincian per kategori lapangan usaha belum tersedia untuk periode ${quarterRaw} ${year}.</td></tr>`;
+      return;
+    }
+
     tbody.innerHTML = sectorAnalysis
       .map(
         (s) => `
@@ -575,7 +623,6 @@
       });
     }
 
-    // Sinkronkan klik navigasi sidebar
     document.querySelectorAll(".nav[data-page]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const targetPage = btn.dataset.page;
@@ -592,13 +639,11 @@
       });
     });
 
-    // Update saat filter tahun, triwulan, wilayah kajian, atau dasar harga diubah
     ["year", "quarter", "reg-kab-select", "reg-base-select"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.addEventListener("change", updateRegionalAnalysis);
     });
 
-    // Tombol salin narasi kajian regional
     const copyBtn = document.getElementById("copy-reg-narrative");
     if (copyBtn) {
       copyBtn.addEventListener("click", () => {
