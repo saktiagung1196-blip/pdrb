@@ -1,8 +1,7 @@
 /**
- * Modul Analisis Ekonomi Regional Lengkap (v6)
- * Tipologi Klassen (4 Kuadran), Location Quotient (LQ), Shift-Share,
- * dan Tabel Analisis Overlay Base Economic Approach
- * Dashboard PDRB Provinsi Riau & 12 Kabupaten/Kota
+ * Modul Analisis Ekonomi Regional Lengkap (v7)
+ * Tipologi Klassen Sektoral (17 Kategori PDRB), Location Quotient (LQ),
+ * Shift-Share, dan Tabel Analisis Overlay Base Economic Approach
  */
 (function () {
   "use strict";
@@ -64,7 +63,6 @@
     const yearEl = document.getElementById("year");
     const quarterEl = document.getElementById("quarter");
     const year = yearEl && yearEl.value ? String(yearEl.value) : "2026";
-    // app.js mengisi <option value="Triwulan I">TW I</option>
     const quarterName = quarterEl && quarterEl.value ? quarterEl.value.trim() : "Triwulan III";
     const quarterLabel = Q_SHORT[quarterName] || quarterName;
     const quarterKey = `${year}_${quarterName.replace(/\s+/g, "_")}`;
@@ -73,7 +71,6 @@
     return { year, prevYear, quarterName, quarterLabel, quarterKey, prevQuarterKey };
   }
 
-  // Ekstraktor sesuai struktur JSON asli (satuan dikonversi dari Juta ke Miliar Rp)
   function extractLapus(json, base = "adhk") {
     if (!json) return { totalMiliar: 0, yoy: NaN, sectors: [] };
 
@@ -131,7 +128,7 @@
     return await fetchJsonSafe(`./data/kab_${quarterKey}_${toSlug(wilayah)}.json`);
   }
 
-  // ==================== HITUNG KLASSEN, LQ, SHIFT-SHARE & OVERLAY ====================
+  // ==================== HITUNG KLASSEN SEKTORAL, LQ, SHIFT-SHARE & OVERLAY ====================
   async function updateRegionalAnalysis() {
     const pageEl = document.getElementById("page-regional");
     if (!pageEl || pageEl.classList.contains("hidden")) return;
@@ -145,67 +142,31 @@
       periodNote.textContent = `Periode Analisis: ${quarterLabel} ${year} (Pembanding YoY: ${quarterLabel} ${prevYear})`;
     }
 
-    const [provCurrRaw, provPrevRaw, ...kabCurrRaws] = await Promise.all([
+    const [provCurrRaw, provPrevRaw, kabCurrRaw, kabPrevRaw] = await Promise.all([
       loadWilayahJson("Provinsi Riau", quarterKey),
       loadWilayahJson("Provinsi Riau", prevQuarterKey),
-      ...KAB_LIST.map((k) => loadWilayahJson(k, quarterKey)),
+      loadWilayahJson(selectedKab, quarterKey),
+      loadWilayahJson(selectedKab, prevQuarterKey),
     ]);
-
-    const kabPrevRaws = await Promise.all(KAB_LIST.map((k) => loadWilayahJson(k, prevQuarterKey)));
 
     const provCurr = extractLapus(provCurrRaw, base);
     const provPrev = extractLapus(provPrevRaw, base);
+    const kabCurr = extractLapus(kabCurrRaw, base);
+    const kabPrev = extractLapus(kabPrevRaw, base);
 
-    let sumKabTotal = 0;
-    const kabParsedList = KAB_LIST.map((nama, idx) => {
-      const curr = extractLapus(kabCurrRaws[idx], base);
-      const prev = extractLapus(kabPrevRaws[idx], base);
-      sumKabTotal += curr.totalMiliar;
-      const growth = Number.isFinite(curr.yoy)
-        ? curr.yoy
-        : prev.totalMiliar > 0
-        ? ((curr.totalMiliar / prev.totalMiliar) - 1) * 100
-        : 0;
-      return { nama, curr, prev, growth };
-    });
+    const kabGrowth = Number.isFinite(kabCurr.yoy)
+      ? kabCurr.yoy
+      : kabPrev.totalMiliar > 0
+      ? ((kabCurr.totalMiliar / kabPrev.totalMiliar) - 1) * 100
+      : 0;
 
-    const refTotal = provCurr.totalMiliar > 0 ? provCurr.totalMiliar : sumKabTotal;
     const provGrowth = Number.isFinite(provCurr.yoy)
       ? provCurr.yoy
       : provPrev.totalMiliar > 0
       ? ((provCurr.totalMiliar / provPrev.totalMiliar) - 1) * 100
-      : kabParsedList.reduce((acc, k) => acc + k.growth, 0) / KAB_LIST.length;
+      : 0;
 
-    // 1. Tipologi Klassen 12 Kabupaten/Kota
-    const avgShare = 100 / KAB_LIST.length;
-    const klassenPoints = kabParsedList.map((item) => {
-      const share = refTotal > 0 ? (item.curr.totalMiliar / refTotal) * 100 : 0;
-      let kuadran = "Kuadran IV (Relatif Tertinggal)";
-      let color = "#ef4444";
-      if (item.growth >= provGrowth && share >= avgShare) {
-        kuadran = "Kuadran I (Maju & Tumbuh Cepat)";
-        color = "#16a34a";
-      } else if (item.growth < provGrowth && share >= avgShare) {
-        kuadran = "Kuadran II (Maju tapi Tertekan)";
-        color = "#2563eb";
-      } else if (item.growth >= provGrowth && share < avgShare) {
-        kuadran = "Kuadran III (Berkembang Cepat)";
-        color = "#eab308";
-      }
-      return {
-        nama: item.nama,
-        x: Number(item.growth.toFixed(2)),
-        y: Number(share.toFixed(2)),
-        kuadran,
-        color,
-      };
-    });
-
-    const targetIdx = Math.max(0, KAB_LIST.indexOf(selectedKab));
-    const targetKab = kabParsedList[targetIdx];
-    const targetKlassen = klassenPoints[targetIdx];
-
-    // 2. Peta Referensi Sektor Provinsi Riau
+    // Peta Referensi Sektor Provinsi Riau
     const provSectorsMap = new Map();
     if (provCurr.sectors.length > 0) {
       provCurr.sectors.forEach((s) => {
@@ -218,9 +179,14 @@
         });
       });
     } else {
-      kabParsedList.forEach((k) => {
-        k.curr.sectors.forEach((s) => {
-          const prevS = k.prev.sectors.find((p) => p.nama === s.nama);
+      // Fallback agregasi 12 kab/kota jika file provinsi tidak memuat rincian sektor
+      const allKabsCurr = await Promise.all(KAB_LIST.map((k) => loadWilayahJson(k, quarterKey)));
+      const allKabsPrev = await Promise.all(KAB_LIST.map((k) => loadWilayahJson(k, prevQuarterKey)));
+      KAB_LIST.forEach((_, idx) => {
+        const c = extractLapus(allKabsCurr[idx], base);
+        const p = extractLapus(allKabsPrev[idx], base);
+        c.sectors.forEach((s) => {
+          const prevS = p.sectors.find((x) => x.nama === s.nama);
           const existing = provSectorsMap.get(s.nama) || { curr: 0, prev: 0, sharePct: 0, yoy: NaN };
           existing.curr += s.val;
           existing.prev += prevS ? prevS.val : 0;
@@ -229,25 +195,27 @@
       });
     }
 
-    const totalProvCurr = Array.from(provSectorsMap.values()).reduce((a, b) => a + b.curr, 0) || refTotal;
+    const totalProvCurr = Array.from(provSectorsMap.values()).reduce((a, b) => a + b.curr, 0) || provCurr.totalMiliar;
     const totalProvPrev = Array.from(provSectorsMap.values()).reduce((a, b) => a + b.prev, 0) || provPrev.totalMiliar;
     const rProvTotal = totalProvPrev > 0 ? (totalProvCurr - totalProvPrev) / totalProvPrev : provGrowth / 100;
 
-    // 3. Perhitungan LQ, Shift-Share, Klassen Sektoral & Overlay per Kategori
-    const sectorAnalysis = targetKab.curr.sectors.map((s, idx) => {
-      const prevKabS = targetKab.prev.sectors.find((p) => p.nama === s.nama);
+    // Perhitungan per Kategori Lapangan Usaha
+    const sectorAnalysis = kabCurr.sectors.map((s, idx) => {
+      const prevKabS = kabPrev.sectors.find((p) => p.nama === s.nama);
       const provS = provSectorsMap.get(s.nama) || { curr: 0, prev: 0, sharePct: 0, yoy: NaN };
 
       const e_ij_t = s.val;
       const e_ij_0 = prevKabS ? prevKabS.val : 0;
-      const shareKabPct = s.sharePct > 0 ? s.sharePct : targetKab.curr.totalMiliar > 0 ? (e_ij_t / targetKab.curr.totalMiliar) * 100 : 0;
-      const shareProvPct = provS.sharePct > 0 ? provS.sharePct : totalProvCurr > 0 ? (provS.curr / totalProvCurr) * 100 : 0;
+      const shareKabPct =
+        s.sharePct > 0 ? s.sharePct : kabCurr.totalMiliar > 0 ? (e_ij_t / kabCurr.totalMiliar) * 100 : 0;
+      const shareProvPct =
+        provS.sharePct > 0 ? provS.sharePct : totalProvCurr > 0 ? (provS.curr / totalProvCurr) * 100 : 0;
 
       const growthKabPct = Number.isFinite(s.yoy)
         ? s.yoy
         : e_ij_0 > 0
         ? ((e_ij_t - e_ij_0) / e_ij_0) * 100
-        : targetKab.growth;
+        : kabGrowth;
 
       const growthProvPct = Number.isFinite(provS.yoy)
         ? provS.yoy
@@ -255,11 +223,14 @@
         ? ((provS.curr - provS.prev) / provS.prev) * 100
         : provGrowth;
 
+      const diffGrowthPct = growthKabPct - growthProvPct;
+      const diffSharePct = shareKabPct - shareProvPct;
+
       // Location Quotient (LQ)
       const lq = shareProvPct > 0 ? shareKabPct / shareProvPct : 0;
       const isBasis = lq >= 1;
 
-      // Shift-Share (dalam Miliar Rp) & Klasifikasi Tipe 1-4
+      // Shift-Share (Miliar Rp) & Klasifikasi Tipe 1-4
       const r_i = growthProvPct / 100;
       const r_ij = growthKabPct / 100;
       const regShare = e_ij_0 * rProvTotal;
@@ -274,9 +245,22 @@
 
       // Tipologi Klassen Sektoral (Kuadran 1..4)
       let klassenNum = 4;
-      if (growthKabPct >= growthProvPct && shareKabPct >= shareProvPct) klassenNum = 1;
-      else if (growthKabPct >= growthProvPct && shareKabPct < shareProvPct) klassenNum = 2;
-      else if (growthKabPct < growthProvPct && shareKabPct >= shareProvPct) klassenNum = 3;
+      let kuadranLabel = "Kuadran IV (Relatif Tertinggal)";
+      let klassenColor = "#ef4444";
+
+      if (growthKabPct >= growthProvPct && shareKabPct >= shareProvPct) {
+        klassenNum = 1;
+        kuadranLabel = "Kuadran I (Maju & Tumbuh Cepat)";
+        klassenColor = "#16a34a";
+      } else if (growthKabPct < growthProvPct && shareKabPct >= shareProvPct) {
+        klassenNum = 2;
+        kuadranLabel = "Kuadran II (Maju tapi Tertekan)";
+        klassenColor = "#2563eb";
+      } else if (growthKabPct >= growthProvPct && shareKabPct < shareProvPct) {
+        klassenNum = 3;
+        kuadranLabel = "Kuadran III (Berkembang Cepat)";
+        klassenColor = "#eab308";
+      }
 
       // Overlay Base Economic Approach (Unggulan / Potensial / Non-Unggulan)
       let overlayStatus = "Non-Unggulan";
@@ -307,9 +291,13 @@
         val: e_ij_t,
         shareKabPct,
         shareProvPct,
+        diffSharePct,
         growthKabPct,
         growthProvPct,
+        diffGrowthPct,
         klassenNum,
+        kuadranLabel,
+        klassenColor,
         lq,
         isBasis,
         ssType,
@@ -324,34 +312,35 @@
       };
     });
 
-    renderRegionalKpis(targetKlassen, sectorAnalysis);
-    renderKlassenChart(klassenPoints, provGrowth, avgShare, selectedKab);
+    renderRegionalKpis(sectorAnalysis);
+    renderKlassenSectorChart(sectorAnalysis, selectedKab);
     renderLqChart(sectorAnalysis, selectedKab);
     renderShiftShareChart(sectorAnalysis, selectedKab);
     renderRegionalTable(sectorAnalysis, selectedKab, quarterLabel, year);
-    renderRegionalNarrative(targetKlassen, sectorAnalysis, selectedKab, quarterLabel, year);
+    renderRegionalNarrative(sectorAnalysis, selectedKab, quarterLabel, year);
   }
 
   // ==================== RENDER KARTU KPI REGIONAL ====================
-  function renderRegionalKpis(targetKlassen, sectorAnalysis) {
+  function renderRegionalKpis(sectorAnalysis) {
     const el = document.getElementById("regional-kpis");
     if (!el) return;
 
     const unggulanCount = sectorAnalysis.filter((s) => s.overlayStatus === "Unggulan").length;
+    const potensialCount = sectorAnalysis.filter((s) => s.overlayStatus === "Potensial").length;
     const basisCount = sectorAnalysis.filter((s) => s.isBasis).length;
     const topLq = [...sectorAnalysis].sort((a, b) => b.lq - a.lq)[0];
     const totalDiffShift = sectorAnalysis.reduce((a, b) => a + b.diffShift, 0);
 
     el.innerHTML = `
       <div class="kpi">
-        <div class="kpi-label">Posisi Tipologi Klassen</div>
-        <div class="kpi-value" style="font-size:16px;line-height:1.3;color:${targetKlassen.color}">${targetKlassen.kuadran}</div>
-        <div class="kpi-sub">Pangsa ${formatIndo(targetKlassen.y, 2)}% &bull; YoY ${formatIndo(targetKlassen.x, 2)}%</div>
+        <div class="kpi-label">Kategori Unggulan (Overlay)</div>
+        <div class="kpi-value" style="color:#991b1b">${unggulanCount} <span style="font-size:14px;font-weight:600;color:#64748b">/ ${sectorAnalysis.length} Kategori</span></div>
+        <div class="kpi-sub">Basis (LQ &ge; 1) &amp; Klassen Kuadran I</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Sektor Unggulan / Basis</div>
-        <div class="kpi-value">${unggulanCount} Unggulan <span style="font-size:14px;font-weight:600;color:#64748b">(${basisCount} Basis)</span></div>
-        <div class="kpi-sub">Hasil Overlay Base Economic Approach</div>
+        <div class="kpi-label">Kategori Potensial &amp; Basis</div>
+        <div class="kpi-value" style="color:#1e40af">${potensialCount} Potensial <span style="font-size:14px;font-weight:600;color:#64748b">(${basisCount} Basis)</span></div>
+        <div class="kpi-sub">Sektor unggulan komparatif / tumbuh cepat</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">LQ Tertinggi (Sektor Utama)</div>
@@ -366,51 +355,71 @@
     `;
   }
 
-  // ==================== RENDER SCATTER PLOT TIPOLOGI KLASSEN ====================
-  function renderKlassenChart(points, provGrowth, avgShare, selectedKab) {
+  // ==================== RENDER SCATTER PLOT TIPOLOGI KLASSEN (17 KATEGORI PDRB) ====================
+  function renderKlassenSectorChart(sectorAnalysis, selectedKab) {
     const canvas = document.getElementById("regional-klassen-chart");
+    const titleEl = document.getElementById("klassen-title");
+    if (titleEl) titleEl.textContent = `Tipologi Klassen Kategori Lapangan Usaha — ${selectedKab}`;
     if (!canvas || typeof Chart === "undefined") return;
     if (klassenChart) klassenChart.destroy();
+
+    const points = sectorAnalysis.map((s) => ({
+      shortCode: s.shortCode,
+      nama: s.nama,
+      cleanName: s.cleanName,
+      x: Number(s.diffGrowthPct.toFixed(2)),
+      y: Number(s.diffSharePct.toFixed(2)),
+      growthKabPct: s.growthKabPct,
+      growthProvPct: s.growthProvPct,
+      shareKabPct: s.shareKabPct,
+      shareProvPct: s.shareProvPct,
+      kuadran: s.kuadranLabel,
+      color: s.klassenColor,
+      overlayStatus: s.overlayStatus,
+    }));
 
     const plugins = [];
     if (typeof ChartDataLabels !== "undefined") plugins.push(ChartDataLabels);
 
     plugins.push({
-      id: "quadrantLinesAndLabels",
+      id: "klassenSectorCrosshairAndLabels",
       afterDatasetsDraw(chart) {
         const { ctx, chartArea, scales } = chart;
         if (!chartArea || !scales.x || !scales.y) return;
-        const xMid = scales.x.getPixelForValue(provGrowth);
-        const yMid = scales.y.getPixelForValue(avgShare);
+
+        // Garis tengah di titik acuan 0 (sektor daerah = sektor Provinsi Riau)
+        const xZero = scales.x.getPixelForValue(0);
+        const yZero = scales.y.getPixelForValue(0);
 
         ctx.save();
-        ctx.strokeStyle = "#94a3b8";
-        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 1.3;
         ctx.setLineDash([5, 5]);
 
-        if (xMid >= chartArea.left && xMid <= chartArea.right) {
+        if (xZero >= chartArea.left && xZero <= chartArea.right) {
           ctx.beginPath();
-          ctx.moveTo(xMid, chartArea.top);
-          ctx.lineTo(xMid, chartArea.bottom);
+          ctx.moveTo(xZero, chartArea.top);
+          ctx.lineTo(xZero, chartArea.bottom);
           ctx.stroke();
         }
-        if (yMid >= chartArea.top && yMid <= chartArea.bottom) {
+        if (yZero >= chartArea.top && yZero <= chartArea.bottom) {
           ctx.beginPath();
-          ctx.moveTo(chartArea.left, yMid);
-          ctx.lineTo(chartArea.right, yMid);
+          ctx.moveTo(chartArea.left, yZero);
+          ctx.lineTo(chartArea.right, yZero);
           ctx.stroke();
         }
         ctx.restore();
 
+        // Tampilkan kode kategori (A, B, C, ..., R,S,T,U) di atas setiap titik
         const meta = chart.getDatasetMeta(0);
         ctx.save();
-        ctx.font = "600 11px Inter, sans-serif";
+        ctx.font = "700 11px Inter, sans-serif";
         ctx.textAlign = "center";
         meta.data.forEach((el, i) => {
           const p = points[i];
           if (!p) return;
-          ctx.fillStyle = p.nama === selectedKab ? "#0f172a" : "#334155";
-          ctx.fillText(p.nama, el.x, el.y - 12);
+          ctx.fillStyle = "#1e293b";
+          ctx.fillText(p.shortCode, el.x, el.y - 11);
         });
         ctx.restore();
       },
@@ -421,20 +430,20 @@
       data: {
         datasets: [
           {
-            label: "Kabupaten/Kota",
+            label: "Kategori Lapangan Usaha",
             data: points,
             backgroundColor: points.map((p) => p.color),
-            borderColor: points.map((p) => (p.nama === selectedKab ? "#0f172a" : "#ffffff")),
-            borderWidth: points.map((p) => (p.nama === selectedKab ? 3 : 1.5)),
-            pointRadius: points.map((p) => (p.nama === selectedKab ? 10 : 7)),
-            pointHoverRadius: 11,
+            borderColor: "#ffffff",
+            borderWidth: 1.5,
+            pointRadius: 7.5,
+            pointHoverRadius: 10,
           },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        layout: { padding: { top: 20, right: 24 } },
+        layout: { padding: { top: 22, right: 24 } },
         plugins: {
           legend: { display: false },
           datalabels: { display: false },
@@ -442,19 +451,28 @@
             callbacks: {
               label: (ctx) => {
                 const p = ctx.raw;
-                return `${p.nama}: YoY ${formatIndo(p.x, 2)}% | Pangsa ${formatIndo(p.y, 2)}% (${p.kuadran})`;
+                return [
+                  `${p.nama} [${p.kuadran} • ${p.overlayStatus}]`,
+                  `Pertumbuhan YoY: ${formatIndo(p.growthKabPct, 2)}% vs Riau ${formatIndo(p.growthProvPct, 2)}% (Selisih ${p.x >= 0 ? "+" : ""}${formatIndo(p.x, 2)}%)`,
+                  `Kontribusi PDRB: ${formatIndo(p.shareKabPct, 2)}% vs Riau ${formatIndo(p.shareProvPct, 2)}% (Selisih ${p.y >= 0 ? "+" : ""}${formatIndo(p.y, 2)}%)`,
+                ];
               },
             },
           },
         },
         scales: {
           x: {
-            title: { display: true, text: `Pertumbuhan Ekonomi YoY (%) — Garis Putus: Riau (${formatIndo(provGrowth, 2)}%)` },
+            title: {
+              display: true,
+              text: "Selisih Pertumbuhan YoY Sektor terhadap Provinsi Riau (r_ij - r_i) (%)",
+            },
             grid: { color: "#f1f5f9" },
           },
           y: {
-            title: { display: true, text: `Pangsa PDRB terhadap Provinsi Riau (%) — Rata-rata (${formatIndo(avgShare, 2)}%)` },
-            beginAtZero: true,
+            title: {
+              display: true,
+              text: "Selisih Kontribusi/Pangsa Sektor terhadap Provinsi Riau (s_ij - s_i) (%)",
+            },
             grid: { color: "#f1f5f9" },
           },
         },
@@ -603,7 +621,7 @@
   }
 
   // ==================== RENDER NARASI OTOMATIS ====================
-  function renderRegionalNarrative(targetKlassen, sectorAnalysis, selectedKab, quarterLabel, year) {
+  function renderRegionalNarrative(sectorAnalysis, selectedKab, quarterLabel, year) {
     const el = document.getElementById("regional-narrative");
     if (!el) return;
 
@@ -620,15 +638,14 @@
       .join(", ");
 
     el.innerHTML = `
-      Berdasarkan pemetaan <strong>Tipologi Klassen</strong> pada periode <strong>${quarterLabel} ${year}</strong>, perekonomian <strong>${selectedKab}</strong> berada pada <strong>${targetKlassen.kuadran}</strong> dengan pangsa <strong>${formatIndo(targetKlassen.y, 2)}%</strong> terhadap Provinsi Riau dan pertumbuhan <strong>${formatIndo(targetKlassen.x, 2)}% (YoY)</strong>.<br/><br/>
-      Selanjutnya, berdasarkan hasil <strong>Analisis <em>Overlay Base Economic Approach</em></strong> (menggabungkan LQ, Shift-Share, dan Tipologi Klassen) dari ${sectorAnalysis.length} kategori lapangan usaha teridentifikasi:<br/>
+      Berdasarkan hasil <strong>Analisis <em>Overlay Base Economic Approach</em></strong> di <strong>${selectedKab}</strong> pada periode <strong>${quarterLabel} ${year}</strong> (menggabungkan LQ, Shift-Share, dan Tipologi Klassen Sektoral) dari ${sectorAnalysis.length} kategori lapangan usaha teridentifikasi:<br/><br/>
       1. <strong>Kategori Unggulan (${unggulan.length} sektor):</strong> Merupakan sektor basis (LQ &ge; 1) sekaligus berada di Kuadran I Klassen${
         unggulanList ? `, meliputi ${unggulanList}` : " (tidak ada pada periode ini)"
       }.<br/>
-      2. <strong>Kategori Potensial (${potensial.length} sektor):</strong> Memiliki keunggulan komparatif (basis) atau pertumbuhan di atas rata-rata Provinsi Riau${
+      2. <strong>Kategori Potensial (${potensial.length} sektor):</strong> Memiliki keunggulan komparatif (basis) atau laju pertumbuhan di atas sektor sejenis di Provinsi Riau${
         potensialList ? `, di antaranya ${potensialList}` : ""
       }.<br/>
-      3. <strong>Kategori Non-Unggulan (${nonUnggulan.length} sektor):</strong> Sektor non-basis dengan laju pertumbuhan di bawah rata-rata Provinsi Riau.
+      3. <strong>Kategori Non-Unggulan (${nonUnggulan.length} sektor):</strong> Sektor non-basis dengan laju pertumbuhan di bawah sektor sejenis di Provinsi Riau.
     `;
   }
 
