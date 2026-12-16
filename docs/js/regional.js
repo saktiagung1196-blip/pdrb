@@ -1,6 +1,6 @@
 /**
- * Modul Analisis Ekonomi Regional - Basis Data Tahunan (v10)
- * - Wilayah Kajian = Provinsi Riau  --> Pembanding: Nasional (PDB Indonesia)
+ * Modul Analisis Ekonomi Regional - Basis Data Tahunan (v11)
+ * - Wilayah Kajian = Provinsi Riau  --> Pembanding: Nasional (./data/pdb_nasional_tahunan.json)
  * - Wilayah Kajian = Kabupaten/Kota --> Pembanding: Provinsi Riau (PDRB Riau)
  * Mencakup Tipologi Klassen Sektoral, LQ, Shift-Share & Overlay Base Economic Approach
  */
@@ -25,27 +25,6 @@
 
   const KAB_LIST = REGION_LIST.filter((w) => w !== "Provinsi Riau");
   const QUARTERS = ["Triwulan_I", "Triwulan_II", "Triwulan_III", "Triwulan_IV"];
-
-  // Data Referensi PDB Nasional BPS (Miliar Rp) per 17 Kategori Lapangan Usaha (2020–2025)
-  // Digunakan otomatis jika file ./data/nasional_{tahun}_Triwulan_*.json belum tersedia
-  const FALLBACK_NASIONAL = {
-    adhk: {
-      2020: { total: 10722999.3, sectors: [1425148.2, 773415.6, 2209920.3, 108624.5, 9225.4, 1085156.2, 1384708.1, 412131.6, 303244.8, 636535.9, 463315.4, 333490.5, 198810.2, 366890.1, 353445.7, 135140.9, 208895.9] },
-      2021: { total: 11120059.8, sectors: [1451845.1, 804352.4, 2284857.6, 114653.2, 9684.8, 1115640.5, 1448824.3, 425484.8, 315041.2, 679946.9, 470543.1, 342761.4, 200261.5, 365679.3, 353834.6, 150898.4, 213290.7] },
-      2022: { total: 11710247.9, sectors: [1484511.6, 839583.1, 2396617.2, 122231.9, 9997.6, 1138064.7, 1528801.4, 509986.2, 352751.6, 732574.3, 479624.5, 348656.8, 217824.4, 374858.1, 355887.9, 155033.2, 234243.4] },
-      2023: { total: 12301393.6, sectors: [1503810.3, 890965.7, 2507829.8, 128233.4, 10487.4, 1193943.8, 1602948.1, 581180.3, 388062.1, 788175.8, 502070.9, 353642.3, 235773.2, 380481.0, 362222.6, 162257.8, 254913.1] },
-      2024: { total: 12920284.2, sectors: [1513885.8, 943532.7, 2618927.5, 134773.3, 10942.5, 1277758.7, 1680851.4, 629941.2, 413518.9, 847840.7, 526672.5, 362271.1, 253621.4, 396575.2, 371640.4, 175417.1, 276255.8] },
-      2025: { total: 13581802.7, sectors: [1565357.9, 976556.3, 2757730.7, 141377.2, 11434.9, 1351868.7, 1766574.8, 682226.3, 439570.6, 913124.4, 550899.4, 372414.7, 272389.4, 410058.8, 383532.9, 189275.0, 297379.7] },
-    },
-    adhb: {
-      2020: { total: 15443353.2, sectors: [2115376.4, 993542.1, 3068041.8, 179651.2, 11314.5, 1652660.3, 1993714.6, 689578.4, 394122.9, 695998.5, 696065.2, 453780.1, 294281.6, 582210.4, 549540.2, 201215.3, 303259.7] },
-      2021: { total: 16976751.4, sectors: [2254512.8, 1523650.4, 3266903.7, 190012.6, 11852.3, 1771725.5, 2200456.1, 719621.8, 412340.5, 748754.2, 736190.4, 468215.8, 301120.4, 584112.9, 556890.1, 227450.6, 312941.3] },
-      2022: { total: 19588089.5, sectors: [2428901.2, 2393391.8, 3591773.9, 204711.4, 12490.2, 1912980.6, 2516890.4, 983450.7, 472115.3, 812340.8, 809450.2, 487910.5, 334890.1, 605420.8, 566780.4, 236890.2, 354111.0] },
-      2023: { total: 20892376.8, sectors: [2617680.5, 2198015.4, 3900054.2, 218340.6, 13390.8, 2072340.9, 2703410.5, 1231210.4, 533450.2, 884560.3, 869120.7, 505670.4, 372450.8, 622340.1, 581230.5, 252340.6, 396780.9] },
-      2024: { total: 22138965.0, sectors: [2791723.5, 2025715.2, 4199649.5, 230245.2, 14174.1, 2233821.6, 2893556.7, 1366874.1, 582255.1, 954188.4, 923196.2, 524830.5, 409611.3, 668582.4, 606794.8, 276715.8, 439030.6] },
-      2025: { total: 23482150.4, sectors: [2984352.4, 2015586.6, 4506223.9, 243599.4, 14953.7, 2394656.8, 3090318.5, 1510395.9, 631746.8, 1032431.8, 976741.6, 545823.7, 448114.8, 708697.3, 635920.9, 302173.6, 482418.7] },
-    },
-  };
 
   let klassenChart = null;
   let lqChart = null;
@@ -79,12 +58,6 @@
   }
 
   async function loadQuarterJson(wilayah, year, qFile) {
-    if (wilayah === "Nasional") {
-      return (
-        (await fetchJsonSafe(`./data/nasional_${year}_${qFile}.json`)) ||
-        (await fetchJsonSafe(`./data/indonesia_${year}_${qFile}.json`))
-      );
-    }
     if (wilayah === "Provinsi Riau") {
       return (
         (await fetchJsonSafe(`./data/provinsi_${year}_${qFile}.json`)) ||
@@ -177,26 +150,31 @@
     };
   }
 
-  // Muat data pembanding (Nasional jika kajian=Provinsi Riau; Provinsi Riau jika kajian=Kab/Kota)
+  // Muat data pembanding (Nasional dari ./data/pdb_nasional_tahunan.json; Riau dari PDRB Provinsi Riau)
   async function loadBenchmarkAnnual(refName, year, base, sectorNamesTemplate) {
-    const fromJson = await loadAnnualLapus(refName, year, base);
-    if (fromJson.totalMiliar > 0 && fromJson.sectors.length > 0) {
-      return fromJson;
-    }
-
     if (refName === "Nasional") {
-      const fb = FALLBACK_NASIONAL[base]?.[year];
-      if (fb && sectorNamesTemplate.length === fb.sectors.length) {
-        const sectors = sectorNamesTemplate.map((nama, i) => ({
-          nama,
-          val: fb.sectors[i],
-          sharePct: fb.total > 0 ? (fb.sectors[i] / fb.total) * 100 : 0,
-        }));
-        return { year, quartersCount: 4, totalMiliar: fb.total, sectors, isFallback: true };
+      const nasJson = await fetchJsonSafe("./data/pdb_nasional_tahunan.json");
+      const entry = nasJson?.[base]?.[String(year)];
+      if (entry && Array.isArray(entry.sectors)) {
+        const totalMiliar = Number(entry.total) || 0;
+        const sectors = entry.sectors.map((s) => {
+          const val = Number(s.nilai) || 0;
+          return {
+            nama: String(s.lapangan_usaha).trim(),
+            val,
+            sharePct: totalMiliar > 0 ? (val / totalMiliar) * 100 : 0,
+          };
+        });
+        return { year, quartersCount: 4, totalMiliar, sectors };
       }
+      return { year, quartersCount: 0, totalMiliar: 0, sectors: [] };
     }
 
     if (refName === "Provinsi Riau") {
+      const fromProv = await loadAnnualLapus("Provinsi Riau", year, base);
+      if (fromProv.totalMiliar > 0 && fromProv.sectors.length > 0) {
+        return fromProv;
+      }
       // Agregasi 12 kab/kota jika file provinsi tidak memuat rincian sektor
       const allKabs = await Promise.all(KAB_LIST.map((k) => loadAnnualLapus(k, year, base)));
       const mapTotals = new Map();
@@ -228,8 +206,6 @@
     const targetRegion = document.getElementById("reg-kab-select")?.value || "Provinsi Riau";
     const base = document.getElementById("reg-base-select")?.value || "adhk";
 
-    // Penentuan wilayah pembanding otomatis:
-    // Provinsi Riau -> Nasional | Kabupaten/Kota -> Provinsi Riau
     const isProvLevel = targetRegion === "Provinsi Riau";
     const refRegion = isProvLevel ? "Nasional" : "Provinsi Riau";
 
@@ -247,11 +223,13 @@
 
     const periodNote = document.getElementById("reg-period-note");
     if (periodNote) {
-      const warnPartial =
-        targetCurr.quartersCount < 4
-          ? ` ⚠️ (Baru tersedia ${targetCurr.quartersCount} triwulan pada ${year})`
-          : "";
-      periodNote.textContent = `Kajian: ${targetRegion} vs ${refRegion} • Tahun ${year} (vs ${prevYear})${warnPartial}`;
+      let warn = "";
+      if (targetCurr.quartersCount < 4) {
+        warn = ` ⚠️ (Baru tersedia ${targetCurr.quartersCount} triwulan pada ${year})`;
+      } else if (refRegion === "Nasional" && refCurr.totalMiliar === 0) {
+        warn = ` ⚠️ (Data Nasional tahun ${year} belum tersedia di pdb_nasional_tahunan.json)`;
+      }
+      periodNote.textContent = `Kajian: ${targetRegion} vs ${refRegion} • Tahun ${year} (vs ${prevYear})${warn}`;
     }
 
     const klassenSub = document.getElementById("klassen-sub");
@@ -276,7 +254,6 @@
     const rRefTotal =
       refPrev.totalMiliar > 0 ? (refCurr.totalMiliar - refPrev.totalMiliar) / refPrev.totalMiliar : refGrowth / 100;
 
-    // Perhitungan Tahunan per Kategori Lapangan Usaha
     const sectorAnalysis = targetCurr.sectors.map((s, idx) => {
       const prevTargetS = targetPrev.sectors.find((p) => p.nama === s.nama);
       const refS = refCurrMap.get(s.nama) || { val: 0, sharePct: 0 };
@@ -734,7 +711,7 @@
     const yearSel = document.getElementById("reg-year-select");
     if (yearSel && yearSel.options.length === 0) {
       const meta = await fetchJsonSafe("./data/meta.json");
-      let years = [2025, 2024, 2023, 2022, 2021];
+      let years = [2025, 2024, 2023];
       let defaultYear = 2025;
 
       if (meta && Array.isArray(meta.periods)) {
