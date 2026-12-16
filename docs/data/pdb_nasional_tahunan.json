@@ -1,0 +1,606 @@
+{
+  "sumber": "BPS RI - PDB Menurut Lapangan Usaha Seri 2010 (Miliar Rupiah)",
+  "satuan": "Miliar Rupiah",
+  "tahun": [
+    2022,
+    2023,
+    2024,
+    2025
+  ],
+  "adhk": {
+    "2022": {
+      "total": 11710223.2,
+      "sum_sectors": 11197296.6,
+      "sectors": [
+        {
+          "lapangan_usaha": "A. Pertanian, Kehutanan, dan Perikanan",
+          "nilai": 1435853.2
+        },
+        {
+          "lapangan_usaha": "B. Pertambangan dan Penggalian",
+          "nilai": 858146.6
+        },
+        {
+          "lapangan_usaha": "C. Industri Pengolahan",
+          "nilai": 2396603.0
+        },
+        {
+          "lapangan_usaha": "D. Pengadaan Listrik dan Gas",
+          "nilai": 122451.9
+        },
+        {
+          "lapangan_usaha": "E. Pengadaan Air, Pengelolaan Sampah, Limbah dan Daur Ulang",
+          "nilai": 10240.1
+        },
+        {
+          "lapangan_usaha": "F. Konstruksi",
+          "nilai": 1124725.2
+        },
+        {
+          "lapangan_usaha": "G. Perdagangan Besar dan Eceran; Reparasi Mobil dan Sepeda Motor",
+          "nilai": 1530003.7
+        },
+        {
+          "lapangan_usaha": "H. Transportasi dan Pergudangan",
+          "nilai": 486873.8
+        },
+        {
+          "lapangan_usaha": "I. Penyediaan Akomodasi dan Makan Minum",
+          "nilai": 347854.6
+        },
+        {
+          "lapangan_usaha": "J. Informasi dan Komunikasi",
+          "nilai": 750319.0
+        },
+        {
+          "lapangan_usaha": "K. Jasa Keuangan dan Asuransi",
+          "nilai": 473623.8
+        },
+        {
+          "lapangan_usaha": "L. Real Estate",
+          "nilai": 339014.9
+        },
+        {
+          "lapangan_usaha": "M, N. Jasa Perusahaan",
+          "nilai": 214399.0
+        },
+        {
+          "lapangan_usaha": "O. Administrasi Pemerintahan, Pertahanan dan Jaminan Sosial Wajib",
+          "nilai": 373424.4
+        },
+        {
+          "lapangan_usaha": "P. Jasa Pendidikan",
+          "nilai": 352578.2
+        },
+        {
+          "lapangan_usaha": "Q. Jasa Kesehatan dan Kegiatan Sosial",
+          "nilai": 161406.9
+        },
+        {
+          "lapangan_usaha": "R, S, T, U. Jasa lainnya",
+          "nilai": 219778.3
+        }
+      ]
+    },
+    "2023": {
+      "total": 12301452.6,
+      "sum_sectors": 11763201.1,
+      "sectors": [
+        {
+          "lapangan_usaha": "A. Pertanian, Kehutanan, dan Perikanan",
+          "nilai": 1454602.2
+        },
+        {
+          "lapangan_usaha": "B. Pertambangan dan Penggalian",
+          "nilai": 910679.4
+        },
+        {
+          "lapangan_usaha": "C. Industri Pengolahan",
+          "nilai": 2507799.8
+        },
+        {
+          "lapangan_usaha": "D. Pengadaan Listrik dan Gas",
+          "nilai": 128460.5
+        },
+        {
+          "lapangan_usaha": "E. Pengadaan Air, Pengelolaan Sampah, Limbah dan Daur Ulang",
+          "nilai": 10741.5
+        },
+        {
+          "lapangan_usaha": "F. Konstruksi",
+          "nilai": 1179989.3
+        },
+        {
+          "lapangan_usaha": "G. Perdagangan Besar dan Eceran; Reparasi Mobil dan Sepeda Motor",
+          "nilai": 1604211.3
+        },
+        {
+          "lapangan_usaha": "H. Transportasi dan Pergudangan",
+          "nilai": 554854.9
+        },
+        {
+          "lapangan_usaha": "I. Penyediaan Akomodasi dan Makan Minum",
+          "nilai": 382651.6
+        },
+        {
+          "lapangan_usaha": "J. Informasi dan Komunikasi",
+          "nilai": 807304.6
+        },
+        {
+          "lapangan_usaha": "K. Jasa Keuangan dan Asuransi",
+          "nilai": 496236.8
+        },
+        {
+          "lapangan_usaha": "L. Real Estate",
+          "nilai": 343864.8
+        },
+        {
+          "lapangan_usaha": "M, N. Jasa Perusahaan",
+          "nilai": 232076.1
+        },
+        {
+          "lapangan_usaha": "O. Administrasi Pemerintahan, Pertahanan dan Jaminan Sosial Wajib",
+          "nilai": 379071.2
+        },
+        {
+          "lapangan_usaha": "P. Jasa Pendidikan",
+          "nilai": 358828.2
+        },
+        {
+          "lapangan_usaha": "Q. Jasa Kesehatan dan Kegiatan Sosial",
+          "nilai": 168936.9
+        },
+        {
+          "lapangan_usaha": "R, S, T, U. Jasa lainnya",
+          "nilai": 242892.0
+        }
+      ]
+    },
+    "2024": {
+      "total": 12920532.4,
+      "sum_sectors": 12364829.9,
+      "sectors": [
+        {
+          "lapangan_usaha": "A. Pertanian, Kehutanan, dan Perikanan",
+          "nilai": 1464446.6
+        },
+        {
+          "lapangan_usaha": "B. Pertambangan dan Penggalian",
+          "nilai": 955260.2
+        },
+        {
+          "lapangan_usaha": "C. Industri Pengolahan",
+          "nilai": 2618854.5
+        },
+        {
+          "lapangan_usaha": "D. Pengadaan Listrik dan Gas",
+          "nilai": 134594.2
+        },
+        {
+          "lapangan_usaha": "E. Pengadaan Air, Pengelolaan Sampah, Limbah dan Daur Ulang",
+          "nilai": 10910.1
+        },
+        {
+          "lapangan_usaha": "F. Konstruksi",
+          "nilai": 1262792.7
+        },
+        {
+          "lapangan_usaha": "G. Perdagangan Besar dan Eceran; Reparasi Mobil dan Sepeda Motor",
+          "nilai": 1682612.1
+        },
+        {
+          "lapangan_usaha": "H. Transportasi dan Pergudangan",
+          "nilai": 603051.0
+        },
+        {
+          "lapangan_usaha": "I. Penyediaan Akomodasi dan Makan Minum",
+          "nilai": 415020.6
+        },
+        {
+          "lapangan_usaha": "J. Informasi dan Komunikasi",
+          "nilai": 868446.9
+        },
+        {
+          "lapangan_usaha": "K. Jasa Keuangan dan Asuransi",
+          "nilai": 519736.4
+        },
+        {
+          "lapangan_usaha": "L. Real Estate",
+          "nilai": 352454.7
+        },
+        {
+          "lapangan_usaha": "M, N. Jasa Perusahaan",
+          "nilai": 251529.7
+        },
+        {
+          "lapangan_usaha": "O. Administrasi Pemerintahan, Pertahanan dan Jaminan Sosial Wajib",
+          "nilai": 403445.5
+        },
+        {
+          "lapangan_usaha": "P. Jasa Pendidikan",
+          "nilai": 372319.4
+        },
+        {
+          "lapangan_usaha": "Q. Jasa Kesehatan dan Kegiatan Sosial",
+          "nilai": 182664.7
+        },
+        {
+          "lapangan_usaha": "R, S, T, U. Jasa lainnya",
+          "nilai": 266690.6
+        }
+      ]
+    },
+    "2025": {
+      "total": 13580524.7,
+      "sum_sectors": 13003214.0,
+      "sectors": [
+        {
+          "lapangan_usaha": "A. Pertanian, Kehutanan, dan Perikanan",
+          "nilai": 1542447.4
+        },
+        {
+          "lapangan_usaha": "B. Pertambangan dan Penggalian",
+          "nilai": 948947.8
+        },
+        {
+          "lapangan_usaha": "C. Industri Pengolahan",
+          "nilai": 2757586.3
+        },
+        {
+          "lapangan_usaha": "D. Pengadaan Listrik dan Gas",
+          "nilai": 138767.8
+        },
+        {
+          "lapangan_usaha": "E. Pengadaan Air, Pengelolaan Sampah, Limbah dan Daur Ulang",
+          "nilai": 11012.8
+        },
+        {
+          "lapangan_usaha": "F. Konstruksi",
+          "nilai": 1310966.1
+        },
+        {
+          "lapangan_usaha": "G. Perdagangan Besar dan Eceran; Reparasi Mobil dan Sepeda Motor",
+          "nilai": 1775024.9
+        },
+        {
+          "lapangan_usaha": "H. Transportasi dan Pergudangan",
+          "nilai": 655996.7
+        },
+        {
+          "lapangan_usaha": "I. Penyediaan Akomodasi dan Makan Minum",
+          "nilai": 445770.0
+        },
+        {
+          "lapangan_usaha": "J. Informasi dan Komunikasi",
+          "nilai": 940946.9
+        },
+        {
+          "lapangan_usaha": "K. Jasa Keuangan dan Asuransi",
+          "nilai": 540301.8
+        },
+        {
+          "lapangan_usaha": "L. Real Estate",
+          "nilai": 365072.1
+        },
+        {
+          "lapangan_usaha": "M, N. Jasa Perusahaan",
+          "nilai": 274407.6
+        },
+        {
+          "lapangan_usaha": "O. Administrasi Pemerintahan, Pertahanan dan Jaminan Sosial Wajib",
+          "nilai": 419017.4
+        },
+        {
+          "lapangan_usaha": "P. Jasa Pendidikan",
+          "nilai": 390904.5
+        },
+        {
+          "lapangan_usaha": "Q. Jasa Kesehatan dan Kegiatan Sosial",
+          "nilai": 192883.5
+        },
+        {
+          "lapangan_usaha": "R, S, T, U. Jasa lainnya",
+          "nilai": 293160.4
+        }
+      ]
+    }
+  },
+  "adhb": {
+    "2022": {
+      "total": 19588459.9,
+      "sum_sectors": 18730454.0,
+      "sectors": [
+        {
+          "lapangan_usaha": "A. Pertanian, Kehutanan, dan Perikanan",
+          "nilai": 2428900.5
+        },
+        {
+          "lapangan_usaha": "B. Pertambangan dan Penggalian",
+          "nilai": 2393390.9
+        },
+        {
+          "lapangan_usaha": "C. Industri Pengolahan",
+          "nilai": 3591774.7
+        },
+        {
+          "lapangan_usaha": "D. Pengadaan Listrik dan Gas",
+          "nilai": 204673.7
+        },
+        {
+          "lapangan_usaha": "E. Pengadaan Air, Pengelolaan Sampah, Limbah dan Daur Ulang",
+          "nilai": 12536.8
+        },
+        {
+          "lapangan_usaha": "F. Konstruksi",
+          "nilai": 1912978.7
+        },
+        {
+          "lapangan_usaha": "G. Perdagangan Besar dan Eceran; Reparasi Mobil dan Sepeda Motor",
+          "nilai": 2516778.7
+        },
+        {
+          "lapangan_usaha": "H. Transportasi dan Pergudangan",
+          "nilai": 983519.5
+        },
+        {
+          "lapangan_usaha": "I. Penyediaan Akomodasi dan Makan Minum",
+          "nilai": 471938.7
+        },
+        {
+          "lapangan_usaha": "J. Informasi dan Komunikasi",
+          "nilai": 812737.4
+        },
+        {
+          "lapangan_usaha": "K. Jasa Keuangan dan Asuransi",
+          "nilai": 809370.7
+        },
+        {
+          "lapangan_usaha": "L. Real Estate",
+          "nilai": 488311.2
+        },
+        {
+          "lapangan_usaha": "M, N. Jasa Perusahaan",
+          "nilai": 341427.3
+        },
+        {
+          "lapangan_usaha": "O. Administrasi Pemerintahan, Pertahanan dan Jaminan Sosial Wajib",
+          "nilai": 605341.1
+        },
+        {
+          "lapangan_usaha": "P. Jasa Pendidikan",
+          "nilai": 566378.3
+        },
+        {
+          "lapangan_usaha": "Q. Jasa Kesehatan dan Kegiatan Sosial",
+          "nilai": 236214.7
+        },
+        {
+          "lapangan_usaha": "R, S, T, U. Jasa lainnya",
+          "nilai": 354181.1
+        }
+      ]
+    },
+    "2023": {
+      "total": 20892312.3,
+      "sum_sectors": 19978158.3,
+      "sectors": [
+        {
+          "lapangan_usaha": "A. Pertanian, Kehutanan, dan Perikanan",
+          "nilai": 2617690.4
+        },
+        {
+          "lapangan_usaha": "B. Pertambangan dan Penggalian",
+          "nilai": 2198018.1
+        },
+        {
+          "lapangan_usaha": "C. Industri Pengolahan",
+          "nilai": 3900061.7
+        },
+        {
+          "lapangan_usaha": "D. Pengadaan Listrik dan Gas",
+          "nilai": 218250.9
+        },
+        {
+          "lapangan_usaha": "E. Pengadaan Air, Pengelolaan Sampah, Limbah dan Daur Ulang",
+          "nilai": 13285.0
+        },
+        {
+          "lapangan_usaha": "F. Konstruksi",
+          "nilai": 2072384.8
+        },
+        {
+          "lapangan_usaha": "G. Perdagangan Besar dan Eceran; Reparasi Mobil dan Sepeda Motor",
+          "nilai": 2702605.6
+        },
+        {
+          "lapangan_usaha": "H. Transportasi dan Pergudangan",
+          "nilai": 1231241.9
+        },
+        {
+          "lapangan_usaha": "I. Penyediaan Akomodasi dan Makan Minum",
+          "nilai": 526249.9
+        },
+        {
+          "lapangan_usaha": "J. Informasi dan Komunikasi",
+          "nilai": 883637.4
+        },
+        {
+          "lapangan_usaha": "K. Jasa Keuangan dan Asuransi",
+          "nilai": 869167.8
+        },
+        {
+          "lapangan_usaha": "L. Real Estate",
+          "nilai": 505457.4
+        },
+        {
+          "lapangan_usaha": "M, N. Jasa Perusahaan",
+          "nilai": 383091.9
+        },
+        {
+          "lapangan_usaha": "O. Administrasi Pemerintahan, Pertahanan dan Jaminan Sosial Wajib",
+          "nilai": 616445.4
+        },
+        {
+          "lapangan_usaha": "P. Jasa Pendidikan",
+          "nilai": 583384.0
+        },
+        {
+          "lapangan_usaha": "Q. Jasa Kesehatan dan Kegiatan Sosial",
+          "nilai": 251994.8
+        },
+        {
+          "lapangan_usaha": "R, S, T, U. Jasa lainnya",
+          "nilai": 405191.3
+        }
+      ]
+    },
+    "2024": {
+      "total": 22138990.8,
+      "sum_sectors": 21186809.1,
+      "sectors": [
+        {
+          "lapangan_usaha": "A. Pertanian, Kehutanan, dan Perikanan",
+          "nilai": 2791665.2
+        },
+        {
+          "lapangan_usaha": "B. Pertambangan dan Penggalian",
+          "nilai": 2026589.2
+        },
+        {
+          "lapangan_usaha": "C. Industri Pengolahan",
+          "nilai": 4202866.9
+        },
+        {
+          "lapangan_usaha": "D. Pengadaan Listrik dan Gas",
+          "nilai": 227527.4
+        },
+        {
+          "lapangan_usaha": "E. Pengadaan Air, Pengelolaan Sampah, Limbah dan Daur Ulang",
+          "nilai": 14258.2
+        },
+        {
+          "lapangan_usaha": "F. Konstruksi",
+          "nilai": 2233463.1
+        },
+        {
+          "lapangan_usaha": "G. Perdagangan Besar dan Eceran; Reparasi Mobil dan Sepeda Motor",
+          "nilai": 2893315.4
+        },
+        {
+          "lapangan_usaha": "H. Transportasi dan Pergudangan",
+          "nilai": 1358116.6
+        },
+        {
+          "lapangan_usaha": "I. Penyediaan Akomodasi dan Makan Minum",
+          "nilai": 583897.8
+        },
+        {
+          "lapangan_usaha": "J. Informasi dan Komunikasi",
+          "nilai": 960021.6
+        },
+        {
+          "lapangan_usaha": "K. Jasa Keuangan dan Asuransi",
+          "nilai": 922810.9
+        },
+        {
+          "lapangan_usaha": "L. Real Estate",
+          "nilai": 520728.1
+        },
+        {
+          "lapangan_usaha": "M, N. Jasa Perusahaan",
+          "nilai": 424169.8
+        },
+        {
+          "lapangan_usaha": "O. Administrasi Pemerintahan, Pertahanan dan Jaminan Sosial Wajib",
+          "nilai": 673476.4
+        },
+        {
+          "lapangan_usaha": "P. Jasa Pendidikan",
+          "nilai": 621395.2
+        },
+        {
+          "lapangan_usaha": "Q. Jasa Kesehatan dan Kegiatan Sosial",
+          "nilai": 278198.5
+        },
+        {
+          "lapangan_usaha": "R, S, T, U. Jasa lainnya",
+          "nilai": 454308.8
+        }
+      ]
+    },
+    "2025": {
+      "total": 23821103.6,
+      "sum_sectors": 22808465.2,
+      "sectors": [
+        {
+          "lapangan_usaha": "A. Pertanian, Kehutanan, dan Perikanan",
+          "nilai": 3120456.5
+        },
+        {
+          "lapangan_usaha": "B. Pertambangan dan Penggalian",
+          "nilai": 2084613.3
+        },
+        {
+          "lapangan_usaha": "C. Industri Pengolahan",
+          "nilai": 4541519.6
+        },
+        {
+          "lapangan_usaha": "D. Pengadaan Listrik dan Gas",
+          "nilai": 238693.9
+        },
+        {
+          "lapangan_usaha": "E. Pengadaan Air, Pengelolaan Sampah, Limbah dan Daur Ulang",
+          "nilai": 14856.1
+        },
+        {
+          "lapangan_usaha": "F. Konstruksi",
+          "nilai": 2340928.3
+        },
+        {
+          "lapangan_usaha": "G. Perdagangan Besar dan Eceran; Reparasi Mobil dan Sepeda Motor",
+          "nilai": 3136599.5
+        },
+        {
+          "lapangan_usaha": "H. Transportasi dan Pergudangan",
+          "nilai": 1466256.8
+        },
+        {
+          "lapangan_usaha": "I. Penyediaan Akomodasi dan Makan Minum",
+          "nilai": 639044.3
+        },
+        {
+          "lapangan_usaha": "J. Informasi dan Komunikasi",
+          "nilai": 1048704.4
+        },
+        {
+          "lapangan_usaha": "K. Jasa Keuangan dan Asuransi",
+          "nilai": 979735.9
+        },
+        {
+          "lapangan_usaha": "L. Real Estate",
+          "nilai": 534772.3
+        },
+        {
+          "lapangan_usaha": "M, N. Jasa Perusahaan",
+          "nilai": 471713.9
+        },
+        {
+          "lapangan_usaha": "O. Administrasi Pemerintahan, Pertahanan dan Jaminan Sosial Wajib",
+          "nilai": 715131.1
+        },
+        {
+          "lapangan_usaha": "P. Jasa Pendidikan",
+          "nilai": 666887.3
+        },
+        {
+          "lapangan_usaha": "Q. Jasa Kesehatan dan Kegiatan Sosial",
+          "nilai": 299672.9
+        },
+        {
+          "lapangan_usaha": "R, S, T, U. Jasa lainnya",
+          "nilai": 508879.1
+        }
+      ]
+    }
+  }
+}
