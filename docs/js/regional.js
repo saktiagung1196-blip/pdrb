@@ -7,24 +7,28 @@
 (function () {
   "use strict";
 
-  const REGION_LIST = [
-    "Provinsi Riau",
-    "Kuantan Singingi",
-    "Indragiri Hulu",
-    "Indragiri Hilir",
-    "Pelalawan",
-    "Siak",
-    "Kampar",
-    "Rokan Hulu",
-    "Bengkalis",
-    "Rokan Hilir",
-    "Kepulauan Meranti",
-    "Pekanbaru",
-    "Dumai",
+  const REGION_META = [
+    { value: "Provinsi Riau", label: "Provinsi Riau (vs Nasional)", shortLabel: "Provinsi Riau" },
+    { value: "Kuantan Singingi", label: "01 Kuantan Singingi (vs Riau)", shortLabel: "01 Kuantan Singingi" },
+    { value: "Indragiri Hulu", label: "02 Indragiri Hulu (vs Riau)", shortLabel: "02 Indragiri Hulu" },
+    { value: "Indragiri Hilir", label: "03 Indragiri Hilir (vs Riau)", shortLabel: "03 Indragiri Hilir" },
+    { value: "Pelalawan", label: "04 Pelalawan (vs Riau)", shortLabel: "04 Pelalawan" },
+    { value: "Siak", label: "05 Siak (vs Riau)", shortLabel: "05 Siak" },
+    { value: "Kampar", label: "06 Kampar (vs Riau)", shortLabel: "06 Kampar" },
+    { value: "Rokan Hulu", label: "07 Rokan Hulu (vs Riau)", shortLabel: "07 Rokan Hulu" },
+    { value: "Bengkalis", label: "08 Bengkalis (vs Riau)", shortLabel: "08 Bengkalis" },
+    { value: "Rokan Hilir", label: "09 Rokan Hilir (vs Riau)", shortLabel: "09 Rokan Hilir" },
+    { value: "Kepulauan Meranti", label: "10 Kepulauan Meranti (vs Riau)", shortLabel: "10 Kepulauan Meranti" },
+    { value: "Pekanbaru", label: "71 Kota Pekanbaru (vs Riau)", shortLabel: "71 Kota Pekanbaru" },
+    { value: "Dumai", label: "72 Kota Dumai (vs Riau)", shortLabel: "72 Kota Dumai" },
   ];
 
-  const KAB_LIST = REGION_LIST.filter((w) => w !== "Provinsi Riau");
+  const KAB_LIST = REGION_META.filter((r) => r.value !== "Provinsi Riau").map((r) => r.value);
   const QUARTERS = ["Triwulan_I", "Triwulan_II", "Triwulan_III", "Triwulan_IV"];
+
+  function getRegionDisplay(val) {
+    return REGION_META.find((r) => r.value === val)?.shortLabel || val;
+  }
 
   let klassenChart = null;
   let lqChart = null;
@@ -67,7 +71,6 @@
     return await fetchJsonSafe(`./data/kab_${year}_${qFile}_${toSlug(wilayah)}.json`);
   }
 
-  // Agregasi 4 Triwulan (TW I - TW IV) menjadi Data Tahunan (satuan Miliar Rp)
   async function loadAnnualLapus(wilayah, year, base = "adhk") {
     const qJsons = await Promise.all(QUARTERS.map((q) => loadQuarterJson(wilayah, year, q)));
     const validJsons = qJsons.filter(Boolean);
@@ -150,7 +153,6 @@
     };
   }
 
-  // Muat data pembanding (Nasional dari ./data/pdb_nasional_tahunan.json; Riau dari PDRB Provinsi Riau)
   async function loadBenchmarkAnnual(refName, year, base, sectorNamesTemplate) {
     if (refName === "Nasional") {
       const nasJson = await fetchJsonSafe("./data/pdb_nasional_tahunan.json");
@@ -175,7 +177,6 @@
       if (fromProv.totalMiliar > 0 && fromProv.sectors.length > 0) {
         return fromProv;
       }
-      // Agregasi 12 kab/kota jika file provinsi tidak memuat rincian sektor
       const allKabs = await Promise.all(KAB_LIST.map((k) => loadAnnualLapus(k, year, base)));
       const mapTotals = new Map();
       let totalMiliar = 0;
@@ -195,7 +196,6 @@
     return { year, quartersCount: 0, totalMiliar: 0, sectors: [] };
   }
 
-  // ==================== HITUNG ANALISIS REGIONAL TAHUNAN ====================
   async function updateRegionalAnalysis() {
     const pageEl = document.getElementById("page-regional");
     if (!pageEl || pageEl.classList.contains("hidden")) return;
@@ -203,15 +203,16 @@
     const yearSel = document.getElementById("reg-year-select");
     const year = yearSel && yearSel.value ? Number(yearSel.value) : 2025;
     const prevYear = year - 1;
-    const targetRegion = document.getElementById("reg-kab-select")?.value || "Provinsi Riau";
+    const targetRaw = document.getElementById("reg-kab-select")?.value || "Provinsi Riau";
+    const targetRegion = getRegionDisplay(targetRaw);
     const base = document.getElementById("reg-base-select")?.value || "adhk";
 
-    const isProvLevel = targetRegion === "Provinsi Riau";
+    const isProvLevel = targetRaw === "Provinsi Riau";
     const refRegion = isProvLevel ? "Nasional" : "Provinsi Riau";
 
     const [targetCurr, targetPrev] = await Promise.all([
-      loadAnnualLapus(targetRegion, year, base),
-      loadAnnualLapus(targetRegion, prevYear, base),
+      loadAnnualLapus(targetRaw, year, base),
+      loadAnnualLapus(targetRaw, prevYear, base),
     ]);
 
     const sectorNamesTemplate = targetCurr.sectors.map((s) => s.nama);
@@ -272,11 +273,9 @@
       const diffGrowthPct = growthTargetPct - growthRefPct;
       const diffSharePct = shareTargetPct - shareRefPct;
 
-      // Location Quotient (LQ) Tahunan
       const lq = shareRefPct > 0 ? shareTargetPct / shareRefPct : 0;
       const isBasis = lq >= 1;
 
-      // Shift-Share Tahunan (Miliar Rp) & Klasifikasi Tipe 1-4
       const r_i = growthRefPct / 100;
       const r_ij = growthTargetPct / 100;
       const regShare = e_ij_0 * rRefTotal;
@@ -289,7 +288,6 @@
       else if (propShift >= 0 && diffShift < 0) ssType = 2;
       else if (propShift < 0 && diffShift >= 0) ssType = 3;
 
-      // Tipologi Klassen Sektoral Tahunan (Kuadran 1..4)
       let klassenNum = 4;
       let kuadranLabel = "Kuadran IV (Relatif Tertinggal)";
       let klassenColor = "#ef4444";
@@ -308,7 +306,6 @@
         klassenColor = "#eab308";
       }
 
-      // Overlay Base Economic Approach (Unggulan / Potensial / Non-Unggulan)
       let overlayStatus = "Non-Unggulan";
       let overlayBg = "#f1f5f9";
       let overlayColor = "#475569";
@@ -366,7 +363,6 @@
     renderRegionalNarrative(sectorAnalysis, targetRegion, refRegion, targetGrowth, refGrowth, year, prevYear);
   }
 
-  // ==================== RENDER KARTU KPI REGIONAL ====================
   function renderRegionalKpis(sectorAnalysis, totalMiliar, targetGrowth, refGrowth, refRegion, year) {
     const el = document.getElementById("regional-kpis");
     if (!el) return;
@@ -401,7 +397,6 @@
     `;
   }
 
-  // ==================== RENDER SCATTER PLOT TIPOLOGI KLASSEN (17 KATEGORI PDRB) ====================
   function renderKlassenSectorChart(sectorAnalysis, targetRegion, refRegion, year) {
     const canvas = document.getElementById("regional-klassen-chart");
     const titleEl = document.getElementById("klassen-title");
@@ -526,7 +521,6 @@
     });
   }
 
-  // ==================== RENDER GRAFIK LOCATION QUOTIENT (LQ) ====================
   function renderLqChart(sectorAnalysis, targetRegion, refRegion, year) {
     const canvas = document.getElementById("regional-lq-chart");
     const titleEl = document.getElementById("lq-title");
@@ -573,7 +567,6 @@
     });
   }
 
-  // ==================== RENDER GRAFIK SHIFT-SHARE ====================
   function renderShiftShareChart(sectorAnalysis, targetRegion, refRegion, year) {
     const canvas = document.getElementById("regional-ss-chart");
     const titleEl = document.getElementById("ss-title");
@@ -623,7 +616,6 @@
     });
   }
 
-  // ==================== RENDER TABEL OVERLAY BASE ECONOMIC APPROACH ====================
   function renderRegionalTable(sectorAnalysis, targetRegion, refRegion, year) {
     const tbody = document.querySelector("#regional-table tbody");
     const titleEl = document.getElementById("reg-table-title");
@@ -665,7 +657,6 @@
       .join("");
   }
 
-  // ==================== RENDER NARASI OTOMATIS ====================
   function renderRegionalNarrative(sectorAnalysis, targetRegion, refRegion, targetGrowth, refGrowth, year, prevYear) {
     const el = document.getElementById("regional-narrative");
     if (!el) return;
@@ -694,16 +685,15 @@
     `;
   }
 
-  // ==================== INISIALISASI DROPDOWN & EVENT ====================
   async function initRegionalModule() {
     const kabSel = document.getElementById("reg-kab-select");
     if (kabSel) {
       kabSel.innerHTML = "";
-      REGION_LIST.forEach((wil) => {
+      REGION_META.forEach((item) => {
         const opt = document.createElement("option");
-        opt.value = wil;
-        opt.textContent = wil === "Provinsi Riau" ? "Provinsi Riau (vs Nasional)" : `${wil} (vs Riau)`;
-        if (wil === "Provinsi Riau") opt.selected = true;
+        opt.value = item.value;
+        opt.textContent = item.label;
+        if (item.value === "Provinsi Riau") opt.selected = true;
         kabSel.appendChild(opt);
       });
     }
@@ -735,11 +725,9 @@
       });
     }
 
-    document.querySelectorAll(".nav[data-page]").forEach((btn) => {
+    document.querySelectorAll('.nav[data-page="regional"]').forEach((btn) => {
       btn.addEventListener("click", () => {
-        if (btn.dataset.page === "regional") {
-          setTimeout(updateRegionalAnalysis, 30);
-        }
+        setTimeout(updateRegionalAnalysis, 30);
       });
     });
 
