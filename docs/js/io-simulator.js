@@ -431,16 +431,42 @@
     URL.revokeObjectURL(url);
   }
 
+  async function bootSimulatorView() {
+    const data = await ensureIoData();
+    if (!data) {
+      const tbody = document.getElementById("io-shock-tbody");
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="4" style="color:#dc2626;padding:12px;font-size:12px">
+          ⚠️ File <code>docs/data/io_riau_52.json</code> belum ditemukan. Pastikan file JSON sudah diunggah ke folder <code>docs/data/</code>.
+        </td></tr>`;
+      }
+      return;
+    }
+    renderShockTable();
+    await runSimulation();
+  }
+
   async function initIoSimulator() {
-    document.querySelectorAll(".nav[data-page]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        if (btn.dataset.page === "io-simulator") {
-          await ensureIoData();
-          renderShockTable();
-          runSimulation();
-        }
+    // 1. Langsung muat data & hitung simulasi default saat halaman pertama kali dibuka
+    await bootSimulatorView();
+
+    // 2. Tangkap klik menu apa pun yang mengarah ke page "io-simulator"
+    document.querySelectorAll('[data-page="io-simulator"]').forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setTimeout(bootSimulatorView, 50);
       });
     });
+
+    // 3. Pantau saat section #page-io-simulator ditampilkan agar Chart.js tergambar sempurna
+    const sectionEl = document.getElementById("page-io-simulator");
+    if (sectionEl && typeof MutationObserver !== "undefined") {
+      const obs = new MutationObserver(() => {
+        if (!sectionEl.classList.contains("hidden") && sectionEl.offsetParent !== null) {
+          bootSimulatorView();
+        }
+      });
+      obs.observe(sectionEl, { attributes: true, attributeFilter: ["class", "style"] });
+    }
 
     document.querySelectorAll(".io-preset-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -454,7 +480,8 @@
       });
     });
 
-    document.getElementById("io-add-row-btn")?.addEventListener("click", async () => {
+    // Dukung tambah industri baik lewat tombol "+ Tambah" maupun saat memilih dari dropdown / menekan Enter
+    const handleAddIndustry = async () => {
       const data = await ensureIoData();
       if (!data) return;
       const inp = document.getElementById("io-search-input");
@@ -462,7 +489,10 @@
       if (!q) return;
 
       const found = data.industries.find(
-        (ind) => `${ind.code} - ${ind.name}`.toLowerCase() === q || ind.code.toLowerCase() === q || ind.name.toLowerCase().includes(q)
+        (ind) =>
+          `${ind.code} - ${ind.name}`.toLowerCase() === q ||
+          ind.code.toLowerCase() === q ||
+          ind.name.toLowerCase().includes(q)
       );
       if (found) {
         if (!activeShocks.some((s) => s.idx === found.idx)) {
@@ -471,6 +501,14 @@
           runSimulation();
         }
         if (inp) inp.value = "";
+      }
+    };
+
+    document.getElementById("io-add-row-btn")?.addEventListener("click", handleAddIndustry);
+    document.getElementById("io-search-input")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        handleAddIndustry();
       }
     });
 
