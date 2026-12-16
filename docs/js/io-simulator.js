@@ -197,20 +197,17 @@
     let totalOutput = 0;
     let totalPdrb = 0;
     let totalWage = 0;
-    let totalLeakage = 0;
 
     lastSimulationRows = data.industries.map((ind, i) => {
       const df_i = dF[i];
       const dx_i = dX[i];
       const dpdrb_i = dx_i * ind.coef_ntb;
       const dwage_i = dx_i * ind.coef_wage;
-      const dimp_i = dx_i * ind.coef_imp_total;
 
       totalDirect += df_i;
       totalOutput += dx_i;
       totalPdrb += dpdrb_i;
       totalWage += dwage_i;
-      totalLeakage += dimp_i;
 
       return {
         idx: i,
@@ -220,7 +217,6 @@
         dX: dx_i,
         dPdrb: dpdrb_i,
         dWage: dwage_i,
-        dImp: dimp_i,
         top_upstream: ind.top_upstream || [],
       };
     });
@@ -228,14 +224,14 @@
     const totalIndirect = totalOutput - totalDirect;
     const netMultiplier = Math.abs(totalDirect) > 0.0001 ? totalOutput / totalDirect : 0;
 
-    renderKpiCards(totalOutput, totalDirect, totalIndirect, totalPdrb, totalWage, totalLeakage, netMultiplier, unit);
+    renderKpiCards(totalOutput, totalDirect, totalIndirect, totalPdrb, totalWage, netMultiplier, unit);
     renderSpilloverChart(lastSimulationRows, unit);
     renderLinkageBadges();
-    renderNarrative(totalOutput, totalDirect, totalIndirect, totalPdrb, totalWage, totalLeakage, netMultiplier, unit);
+    renderNarrative(totalOutput, totalDirect, totalIndirect, totalPdrb, totalWage, netMultiplier, unit);
     renderDetailTable(lastSimulationRows, unit);
   }
 
-  function renderKpiCards(totalOutput, totalDirect, totalIndirect, totalPdrb, totalWage, totalLeakage, mult, unit) {
+  function renderKpiCards(totalOutput, totalDirect, totalIndirect, totalPdrb, totalWage, mult, unit) {
     const el = document.getElementById("io-kpi-grid");
     if (!el) return;
 
@@ -264,9 +260,9 @@
         <div style="font-size:11px;color:#64748b">Nilai Tambah Bruto (2090)</div>
       </div>
       <div class="io-kpi-box">
-        <div style="font-size:11px;color:#475569;font-weight:600">Kompensasi Upah &amp; Impor</div>
-        <div style="font-size:14.5px;font-weight:800;color:${col(totalWage)};margin:3px 0">${fmtSignedRp(totalWage, unit)}</div>
-        <div style="font-size:11px;color:#64748b">Kebocoran Impor: <strong>${fmtSignedRp(totalLeakage, unit)}</strong></div>
+        <div style="font-size:11px;color:#475569;font-weight:600">Kompensasi Upah / Gaji</div>
+        <div style="font-size:16px;font-weight:800;color:${col(totalWage)};margin:4px 0">${fmtSignedRp(totalWage, unit)}</div>
+        <div style="font-size:11px;color:#64748b">Pendapatan Tenaga Kerja (2010)</div>
       </div>
     `;
   }
@@ -350,7 +346,7 @@
     el.innerHTML = items.length > 0 ? items.join("") : `<div style="font-size:12px;color:#64748b">Pilih industri untuk melihat rantai pasok hulu.</div>`;
   }
 
-  function renderNarrative(totalOutput, totalDirect, totalIndirect, totalPdrb, totalWage, totalLeakage, mult, unit) {
+  function renderNarrative(totalOutput, totalDirect, totalIndirect, totalPdrb, totalWage, mult, unit) {
     const el = document.getElementById("io-narrative-box");
     if (!el) return;
 
@@ -377,7 +373,7 @@
 
     el.innerHTML = `
       Simulasi skenario permintaan akhir pada ${activeDesc || "sektor terpilih"} dengan stimulus bersih sebesar <strong>${fmtSignedRp(totalDirect, unit)}</strong> (${unitText}) menghasilkan <strong>${direction} Total Output ekonomi sebesar ${fmtSignedRp(totalOutput, unit)}</strong> di Provinsi Riau (Efek Pengganda Bersih: <strong>${fmt(mult, 2)}x</strong>), yang terdiri atas dampak langsung ${fmtSignedRp(totalDirect, unit)} dan efek berantai tidak langsung antarsektor sebesar <strong>${fmtSignedRp(totalIndirect, unit)}</strong>.<br/><br/>
-      Dari sisi penciptaan nilai tambah, skenario ini berdampak pada <strong>Tambahan PDRB (Nilai Tambah Bruto) sebesar ${fmtSignedRp(totalPdrb, unit)}</strong>, termasuk perubahan <strong>Kompensasi Upah/Gaji Tenaga Kerja sebesar ${fmtSignedRp(totalWage, unit)}</strong>, serta <strong>Kebocoran Impor (luar negeri &amp; antarprovinsi) sebesar ${fmtSignedRp(totalLeakage, unit)}</strong>.${
+      Dari sisi penciptaan nilai tambah domestik, skenario ini berdampak pada <strong>Tambahan PDRB (Nilai Tambah Bruto) sebesar ${fmtSignedRp(totalPdrb, unit)}</strong>, termasuk perubahan <strong>Kompensasi Upah/Gaji Tenaga Kerja sebesar ${fmtSignedRp(totalWage, unit)}</strong>.${
         nonStimulated ? ` Sektor pemasok tidak langsung yang paling merasakan efek imbas adalah ${nonStimulated}.` : ""
       }
     `;
@@ -404,7 +400,6 @@
             <td class="num" style="font-weight:700;color:${r.dX > 0.001 ? "#15803d" : r.dX < -0.001 ? "#b91c1c" : "#64748b"}">${fmtSignedRp(r.dX, unit)}</td>
             <td class="num">${fmtSignedRp(r.dPdrb, unit)}</td>
             <td class="num">${fmtSignedRp(r.dWage, unit)}</td>
-            <td class="num">${fmtSignedRp(r.dImp, unit)}</td>
           </tr>
         `;
       })
@@ -413,7 +408,7 @@
 
   function exportSimulationCsv() {
     if (!lastSimulationRows || lastSimulationRows.length === 0) return;
-    const header = ["Kode", "Industri", "Stimulus_Miliar_Rp", "Dampak_Output_Miliar_Rp", "Tambahan_PDRB_Miliar_Rp", "Kompensasi_Upah_Miliar_Rp", "Kebocoran_Impor_Miliar_Rp"];
+    const header = ["Kode", "Industri", "Stimulus_Miliar_Rp", "Dampak_Output_Miliar_Rp", "Tambahan_PDRB_Miliar_Rp", "Kompensasi_Upah_Miliar_Rp"];
     const lines = [header.join(",")];
     lastSimulationRows.forEach((r) => {
       lines.push(
@@ -424,7 +419,6 @@
           r.dX.toFixed(4),
           r.dPdrb.toFixed(4),
           r.dWage.toFixed(4),
-          r.dImp.toFixed(4),
         ].join(",")
       );
     });
