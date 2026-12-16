@@ -1,4 +1,4 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RIAU ECONOMIC ANALYTICS</title><link rel="stylesheet" href="./css/style.css?v=4"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script><script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script></head><body><aside class="sidebar"><div class="brand"><div class="brand-mark">R</div><div><b>RIAU ECONOMIC<br>ANALYTICS</b><small>Data untuk Kebijakan, Ekonomi untuk Masa Depan</small></div></div><div class="nav-label">DASHBOARD</div><nav><button class="nav active" data-page="provinsi">▦ <span>Provinsi</span></button><button class="nav" data-page="kabupaten">⌖ <span>Kabupaten/Kota</span></button><button class="nav" data-page="regional">◈ <span>Analisis Regional</span></button><button class="nav" data-page="upload">⇧ <span>Pembaruan Data</span></button><button class="nav" data-page="tentang">ⓘ <span>Tentang</span></button></nav><div class="side-foot">STATISTIK BERKUALITAS<br>UNTUK RIAU MAJU</div></aside><main class="main"><header class="topbar"><div><div class="eyebrow">PORTAL DATA EKONOMI REGIONAL</div><h1 id="page-title">Dashboard PDRB Provinsi Riau</h1></div><div class="filters"><select id="approach-select"><option value="lapangan_usaha">Lapangan Usaha</option><option value="pengeluaran">Pengeluaran</option></select><select id="year"></select><select id="quarter"></select><span class="period-pill" id="period-pill">Memuat periode...</span></div></header><section id="page-provinsi" class="page"><div class="kpis" id="province-kpis"></div><div class="grid two"><article class="panel"><div class="panel-head"><div><h2>Perkembangan PDRB Provinsi Riau</h2><p>Perkembangan indikator berdasarkan periode</p></div><select id="province-history-metric"><option value="adhk">ADHK</option><option value="adhb">ADHB</option><option value="yoy">YoY</option><option value="qoq">QoQ</option><option value="ctc">C-to-C</option></select></div><div class="chart-wrap tall"><canvas id="province-history"></canvas></div></article><article class="panel"><div class="panel-head"><div><h2>Peta PDRB Kabupaten/Kota</h2><p>Indikator wilayah pada periode aktif</p></div><select id="map-metric"><option value="adhb">ADHB</option><option value="adhk">ADHK</option><option value="yoy">YoY</option><option value="kontribusi">Kontribusi</option></select></div><div id="map"></div></article></div><div class="grid three" id="province-panels"></div><article class="panel"><div class="panel-head"><div><h2 id="sector-series-title">Series Pertumbuhan Lapangan Usaha</h2><p id="sector-series-sub">Perkembangan antarperiode per kategori</p></div><div class="filters"><select id="sector-series-item" style="max-width:360px"></select><select id="sector-series-metric"><option value="yoy">Pertumbuhan YoY (%)</option><option value="qoq">Pertumbuhan QoQ (%)</option><option value="ctc">Pertumbuhan C-to-C (%)</option><option value="distribusi">Distribusi ADHB (%)</option><option value="adhk">PDRB ADHK (Miliar)</option><option value="adhb">PDRB ADHB (Miliar)</option></select></div></div><div class="chart-wrap"><canvas id="province-sector-series"></canvas></div></article><article class="panel"><div class="panel-head"><div><h2>Ringkasan Angka Kunci & Narasi Otomatis</h2><p id="province-insights-sub">Lapangan usaha unggulan dan pendorong pertumbuhan</p></div><button id="copy-prov-narrative" class="tab" type="button" style="cursor:pointer">📋 Salin Narasi</button></div><div id="province-narrative" style="background:#f8fafc;border-left:4px solid #2563eb;border-radius:10px;padding:14px 16px;margin-bottom:16px;font-size:13.5px;line-height:1.65;color:#1e293b"></div><div id="province-insights" class="insight-grid"></div></article></section><section id="page-kabupaten" class="page hidden"><div class="toolbar panel"><div><label>Kabupaten/Kota</label><select id="kab-select"></select></div><div class="toolbar-note" id="kab-period"></div></div><div class="kpis" id="kab-kpis"></div><div class="grid two"><article class="panel"><div class="panel-head"><div><h2 id="kab-history-title">Perkembangan PDRB</h2><p>Pilih indikator perkembangan</p></div><select id="kab-history-metric"><option value="adhb">ADHB</option><option value="adhk">ADHK</option><option value="yoy">YoY</option><option value="qoq">QoQ</option><option value="ctc">C-to-C</option></select></div><div class="chart-wrap tall"><canvas id="kab-history"></canvas></div></article><article class="panel"><div class="panel-head"><div><h2>Pertumbuhan Ekonomi</h2><p>Kabupaten/Kota dibandingkan Provinsi Riau</p></div></div><div class="chart-wrap tall"><canvas id="kab-compare"></canvas></div></article></div><div class="grid three" id="kab-panels"></div><article class="panel"><div class="panel-head"><div><h2>Ringkasan Narasi Wilayah</h2><p id="kab-narrative-sub">Ringkasan kinerja ekonomi kabupaten/kota terpilih</p></div><button id="copy-kab-narrative" class="tab" type="button" style="cursor:pointer">📋 Salin Narasi</button></div><div id="kab-narrative" style="background:#f8fafc;border-left:4px solid #0d9488;border-radius:10px;padding:14px 16px;font-size:13.5px;line-height:1.65;color:#1e293b"></div></article><article class="panel"><div class="panel-head"><div><h2>Perbandingan Kabupaten/Kota</h2><p>Seluruh wilayah pada periode aktif</p></div><select id="comparison-metric"><option value="adhb">ADHB</option><option value="adhk">ADHK</option><option value="yoy">YoY</option><option value="qoq">QoQ</option><option value="ctc">C-to-C</option></select></div><div class="chart-wrap compare"><canvas id="kab-comparison"></canvas></div></article><article class="panel"><div class="panel-head"><div><h2>Tabel Perbandingan Kabupaten/Kota</h2><p>Nilai resmi workbook digunakan untuk 2026</p></div><input id="table-search" placeholder="Cari kabupaten/kota..."></div><div class="table-scroll"><table id="comparison-table"><thead><tr><th>No</th><th>Kabupaten/Kota</th><th>ADHB (Miliar)</th><th>ADHK (Miliar)</th><th>YoY (%)</th><th>QoQ (%)</th><th>C-to-C (%)</th></tr></thead><tbody></tbody></table></div></article></section><section id="page-regional" class="page hidden">
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RIAU ECONOMIC ANALYTICS</title><link rel="stylesheet" href="./css/style.css?v=4"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script><script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script></head><body><aside class="sidebar"><div class="brand"><div class="brand-mark">R</div><div><b>RIAU ECONOMIC<br>ANALYTICS</b><small>Data untuk Kebijakan, Ekonomi untuk Masa Depan</small></div></div><div class="nav-label">DASHBOARD</div><nav><button class="nav active" data-page="provinsi">▦ <span>Provinsi</span></button><button class="nav" data-page="kabupaten">⌖ <span>Kabupaten/Kota</span></button><button class="nav" data-page="regional">◈ <span>Analisis Regional</span></button><button class="nav" data-page="io-simulator">Simulator I-O</button><button class="nav" data-page="upload">⇧ <span>Pembaruan Data</span></button><button class="nav" data-page="tentang">ⓘ <span>Tentang</span></button></nav><div class="side-foot">STATISTIK BERKUALITAS<br>UNTUK RIAU MAJU</div></aside><main class="main"><header class="topbar"><div><div class="eyebrow">PORTAL DATA EKONOMI REGIONAL</div><h1 id="page-title">Dashboard PDRB Provinsi Riau</h1></div><div class="filters"><select id="approach-select"><option value="lapangan_usaha">Lapangan Usaha</option><option value="pengeluaran">Pengeluaran</option></select><select id="year"></select><select id="quarter"></select><span class="period-pill" id="period-pill">Memuat periode...</span></div></header><section id="page-provinsi" class="page"><div class="kpis" id="province-kpis"></div><div class="grid two"><article class="panel"><div class="panel-head"><div><h2>Perkembangan PDRB Provinsi Riau</h2><p>Perkembangan indikator berdasarkan periode</p></div><select id="province-history-metric"><option value="adhk">ADHK</option><option value="adhb">ADHB</option><option value="yoy">YoY</option><option value="qoq">QoQ</option><option value="ctc">C-to-C</option></select></div><div class="chart-wrap tall"><canvas id="province-history"></canvas></div></article><article class="panel"><div class="panel-head"><div><h2>Peta PDRB Kabupaten/Kota</h2><p>Indikator wilayah pada periode aktif</p></div><select id="map-metric"><option value="adhb">ADHB</option><option value="adhk">ADHK</option><option value="yoy">YoY</option><option value="kontribusi">Kontribusi</option></select></div><div id="map"></div></article></div><div class="grid three" id="province-panels"></div><article class="panel"><div class="panel-head"><div><h2 id="sector-series-title">Series Pertumbuhan Lapangan Usaha</h2><p id="sector-series-sub">Perkembangan antarperiode per kategori</p></div><div class="filters"><select id="sector-series-item" style="max-width:360px"></select><select id="sector-series-metric"><option value="yoy">Pertumbuhan YoY (%)</option><option value="qoq">Pertumbuhan QoQ (%)</option><option value="ctc">Pertumbuhan C-to-C (%)</option><option value="distribusi">Distribusi ADHB (%)</option><option value="adhk">PDRB ADHK (Miliar)</option><option value="adhb">PDRB ADHB (Miliar)</option></select></div></div><div class="chart-wrap"><canvas id="province-sector-series"></canvas></div></article><article class="panel"><div class="panel-head"><div><h2>Ringkasan Angka Kunci & Narasi Otomatis</h2><p id="province-insights-sub">Lapangan usaha unggulan dan pendorong pertumbuhan</p></div><button id="copy-prov-narrative" class="tab" type="button" style="cursor:pointer">📋 Salin Narasi</button></div><div id="province-narrative" style="background:#f8fafc;border-left:4px solid #2563eb;border-radius:10px;padding:14px 16px;margin-bottom:16px;font-size:13.5px;line-height:1.65;color:#1e293b"></div><div id="province-insights" class="insight-grid"></div></article></section><section id="page-kabupaten" class="page hidden"><div class="toolbar panel"><div><label>Kabupaten/Kota</label><select id="kab-select"></select></div><div class="toolbar-note" id="kab-period"></div></div><div class="kpis" id="kab-kpis"></div><div class="grid two"><article class="panel"><div class="panel-head"><div><h2 id="kab-history-title">Perkembangan PDRB</h2><p>Pilih indikator perkembangan</p></div><select id="kab-history-metric"><option value="adhb">ADHB</option><option value="adhk">ADHK</option><option value="yoy">YoY</option><option value="qoq">QoQ</option><option value="ctc">C-to-C</option></select></div><div class="chart-wrap tall"><canvas id="kab-history"></canvas></div></article><article class="panel"><div class="panel-head"><div><h2>Pertumbuhan Ekonomi</h2><p>Kabupaten/Kota dibandingkan Provinsi Riau</p></div></div><div class="chart-wrap tall"><canvas id="kab-compare"></canvas></div></article></div><div class="grid three" id="kab-panels"></div><article class="panel"><div class="panel-head"><div><h2>Ringkasan Narasi Wilayah</h2><p id="kab-narrative-sub">Ringkasan kinerja ekonomi kabupaten/kota terpilih</p></div><button id="copy-kab-narrative" class="tab" type="button" style="cursor:pointer">📋 Salin Narasi</button></div><div id="kab-narrative" style="background:#f8fafc;border-left:4px solid #0d9488;border-radius:10px;padding:14px 16px;font-size:13.5px;line-height:1.65;color:#1e293b"></div></article><article class="panel"><div class="panel-head"><div><h2>Perbandingan Kabupaten/Kota</h2><p>Seluruh wilayah pada periode aktif</p></div><select id="comparison-metric"><option value="adhb">ADHB</option><option value="adhk">ADHK</option><option value="yoy">YoY</option><option value="qoq">QoQ</option><option value="ctc">C-to-C</option></select></div><div class="chart-wrap compare"><canvas id="kab-comparison"></canvas></div></article><article class="panel"><div class="panel-head"><div><h2>Tabel Perbandingan Kabupaten/Kota</h2><p>Nilai resmi workbook digunakan untuk 2026</p></div><input id="table-search" placeholder="Cari kabupaten/kota..."></div><div class="table-scroll"><table id="comparison-table"><thead><tr><th>No</th><th>Kabupaten/Kota</th><th>ADHB (Miliar)</th><th>ADHK (Miliar)</th><th>YoY (%)</th><th>QoQ (%)</th><th>C-to-C (%)</th></tr></thead><tbody></tbody></table></div></article></section><section id="page-regional" class="page hidden">
 <div class="toolbar panel" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between">
     <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center">
       <div>
@@ -107,6 +107,177 @@
       </table>
     </div>
   </article>
+</section><section id="page-io-simulator" class="page hidden">
+  <div class="card" style="margin-bottom:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px">
+    <div>
+      <div style="font-size:11.5px;font-weight:700;letter-spacing:.04em;color:#15803d;text-transform:uppercase">
+        BPS Provinsi Riau &bull; Tabel I-O Transaksi Domestik Harga Produsen
+      </div>
+      <h2 style="margin:2px 0 4px;font-size:20px;color:#0f172a">
+        Simulator Dampak Ekonomi Input-Output (I-O)
+      </h2>
+      <p style="margin:0;font-size:13px;color:#475569">
+        Simulasi Dampak Ekspansi (+) &amp; Kontraksi (-) Permintaan Akhir Terhadap Perekonomian Provinsi Riau (Model I-O 52 Industri)
+      </p>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+      <div>
+        <label style="display:block;font-size:11px;color:#64748b;margin-bottom:2px">Model Tabel I-O</label>
+        <select id="io-model-info" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;background:#f8fafc">
+          <option value="52">52 Industri (2016 - NTB Terurai)</option>
+        </select>
+      </div>
+      <div>
+        <label style="display:block;font-size:11px;color:#64748b;margin-bottom:2px">Satuan Input</label>
+        <select id="io-unit-select" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;background:#fff">
+          <option value="miliar" selected>Miliar Rupiah</option>
+          <option value="juta">Juta Rupiah</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="io-sim-grid">
+    <!-- KOLOM KIRI: INPUT STIMULUS & SKENARIO -->
+    <div class="card" style="display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:13.5px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;padding-bottom:8px">
+        1. INPUT STIMULUS / SKENARIO EKONOMI
+      </div>
+
+      <div>
+        <div style="font-size:12px;font-weight:600;color:#475569;margin-bottom:6px">Quick Presets (Skenario Siap Pakai):</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+          <button type="button" class="io-preset-btn" data-preset="cpo">🌱 Hilirisasi CPO (+1.000 M)</button>
+          <button type="button" class="io-preset-btn" data-preset="infra">🏗️ Tol &amp; Infrastruktur (+1.200 M)</button>
+          <button type="button" class="io-preset-btn" data-preset="migas_drop">📉 Penurunan Ekspor Migas (-750 M)</button>
+          <button type="button" class="io-preset-btn" data-preset="realokasi">⚖️ Realokasi Anggaran (+/- Net)</button>
+        </div>
+      </div>
+
+      <div>
+        <div style="font-size:12px;font-weight:600;color:#475569;margin-bottom:4px">Tambah Industri ke Skenario (52 Industri):</div>
+        <div style="display:flex;gap:6px">
+          <input id="io-search-input" list="io-industries-datalist" placeholder="Ketik kode/nama industri (mis. I-13 atau Konstruksi)..." style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px" />
+          <datalist id="io-industries-datalist"></datalist>
+          <button type="button" id="io-add-row-btn" style="padding:8px 12px;background:#0f172a;color:#fff;border:none;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer">+ Tambah</button>
+        </div>
+      </div>
+
+      <div style="overflow-x:auto">
+        <table class="io-input-table">
+          <thead>
+            <tr>
+              <th>Kode &amp; Industri / Sektor</th>
+              <th style="width:92px;text-align:center">Tipe</th>
+              <th style="width:125px;text-align:right">Nilai (<span class="io-unit-label">Miliar Rp</span>)</th>
+              <th style="width:32px"></th>
+            </tr>
+          </thead>
+          <tbody id="io-shock-tbody"></tbody>
+        </table>
+      </div>
+
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;font-size:12.5px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+          <span style="color:#475569">Total Stimulus Positif:</span>
+          <strong id="io-sum-pos" style="color:#16a34a">+Rp 0,00 Miliar</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px;padding-bottom:6px;border-bottom:1px dashed #cbd5e1">
+          <span style="color:#475569">Total Stimulus Negatif:</span>
+          <strong id="io-sum-neg" style="color:#dc2626">-Rp 0,00 Miliar</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:13.5px">
+          <span style="font-weight:700;color:#0f172a">Total Stimulus Bersih:</span>
+          <strong id="io-sum-net" style="color:#2563eb">+Rp 0,00 Miliar</strong>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px">
+        <button type="button" id="io-run-btn" style="flex:1;padding:11px 14px;background:#2563eb;color:#fff;border:none;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer">
+          🧮 HITUNG DAMPAK EKONOMI (LEONTIEF INVERSE)
+        </button>
+        <button type="button" id="io-reset-btn" title="Kosongkan Skenario" style="padding:11px 12px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;border-radius:9px;font-size:12.5px;font-weight:600;cursor:pointer">
+          Reset
+        </button>
+      </div>
+    </div>
+
+    <!-- KOLOM KANAN: HASIL DAMPAK & VISUALISASI -->
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="card">
+        <div style="font-size:13.5px;font-weight:700;color:#0f172a;margin-bottom:10px">
+          2. ESTIMASI DAMPAK EKONOMI &amp; EFEK BERANTAI
+        </div>
+        <div id="io-kpi-grid" class="io-kpi-cards"></div>
+      </div>
+
+      <div class="io-mid-grid">
+        <div class="card">
+          <div style="font-size:13.5px;font-weight:700;color:#0f172a;margin-bottom:2px">
+            Top 10 Industri Terdampak (Net Spillover Effect)
+          </div>
+          <div style="font-size:11.5px;color:#64748b;margin-bottom:8px">
+            Menampilkan ekspansi (+) dan kontraksi (-) output terbesar antarsektor
+          </div>
+          <div style="height:290px;position:relative">
+            <canvas id="io-spillover-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;justify-content:space-between">
+          <div>
+            <div style="font-size:13.5px;font-weight:700;color:#0f172a;margin-bottom:4px">
+              Keterkaitan Sektor Terkuat
+            </div>
+            <div style="font-size:11.5px;color:#64748b;margin-bottom:10px">
+              Pemasok hulu utama dari industri yang disimulasikan
+            </div>
+            <div id="io-linkage-badges" style="display:flex;flex-direction:column;gap:8px"></div>
+          </div>
+          <div style="margin-top:12px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:11.5px;color:#64748b">
+            <strong>Catatan Metodologi:</strong><br/>
+            &Delta;X = (I - A)<sup>-1</sup> &Delta;F &bull; Koefisien NTB terurai atas Kompensasi Upah (2010), Surplus Usaha (2020), dan Pajak Neto (2045).
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+          <div style="font-size:13.5px;font-weight:700;color:#0f172a">
+            Ringkasan Eksekutif &amp; Interpretasi Kebijakan
+          </div>
+          <div style="display:flex;gap:6px">
+            <button type="button" id="io-copy-narrative" style="padding:5px 10px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;font-size:12px;cursor:pointer">📋 Salin Narasi</button>
+            <button type="button" id="io-export-csv" style="padding:5px 10px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;font-size:12px;cursor:pointer">📥 Ekspor CSV (52 Industri)</button>
+          </div>
+        </div>
+        <div id="io-narrative-box" style="font-size:13px;line-height:1.6;color:#1e293b;background:#f8fafc;padding:12px;border-radius:8px;border:1px solid #e2e8f0"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div style="font-size:13.5px;font-weight:700;color:#0f172a">Rincian Dampak Seluruh 52 Industri</div>
+          <input id="io-table-filter" placeholder="Filter tabel 52 industri..." style="padding:5px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;width:200px" />
+        </div>
+        <div style="max-height:320px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px">
+          <table class="data-table" id="io-detail-table" style="width:100%;font-size:12px">
+            <thead style="position:sticky;top:0;background:#f1f5f9;z-index:1">
+              <tr>
+                <th>Kode</th>
+                <th>Lapangan Usaha (52 Industri)</th>
+                <th class="num">Stimulus (&Delta;F)</th>
+                <th class="num">Dampak Output (&Delta;X)</th>
+                <th class="num">Tambahan PDRB</th>
+                <th class="num">Kompensasi Upah</th>
+                <th class="num">Kebocoran Impor</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
 </section><section id="page-upload" class="page hidden"><article class="panel upload-panel"><h2>Pembaruan Data PDRB</h2><p>Versi GitHub Pages menggunakan data statis JSON. Upload Excel langsung dari website tidak tersedia.</p><div class="insight-grid"><div class="insight"><h3>1. Siapkan workbook</h3><p>Validasi workbook Provinsi, Kabupaten/Kota, dan rekap Source of Growth di komputer administrator.</p></div><div class="insight"><h3>2. Konversi data</h3><p>Jalankan skrip pembaruan lokal untuk menghasilkan JSON dari workbook BPS.</p></div><div class="insight"><h3>3. Perbarui GitHub</h3><p>Unggah berkas JSON ke folder data pada repository. GitHub Pages akan menerbitkan pembaruan otomatis.</p></div></div><p><b>Catatan:</b> Pastikan data sudah diizinkan untuk dipublikasikan.</p></article></section><section id="page-tentang" class="page hidden"><article class="panel about"><div class="brand-mark large">R</div><h2>RIAU ECONOMIC ANALYTICS</h2><p>Dashboard analisis Produk Domestik Regional Bruto Provinsi Riau dan Kabupaten/Kota.</p><p>Platform analitik ekonomi regional untuk mendukung penyusunan kebijakan berbasis data.</p><div class="about-grid"><div><b>Data</b><span>Workbook BPS</span></div><div><b>Backend</b><span>Python FastAPI</span></div><div><b>Visualisasi</b><span>Chart.js & Leaflet</span></div></div></article></section><footer>RIAU ECONOMIC ANALYTICS <span>Data untuk Kebijakan, Ekonomi untuk Masa Depan</span></footer></main><!-- ==================== INTERACTIVE GLOSSARY & TREND POPOVER ==================== -->
   <div id="glossary-popover" class="glossary-popover" role="dialog" aria-hidden="true">
     <div class="glossary-popover-header">
