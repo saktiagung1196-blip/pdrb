@@ -201,6 +201,81 @@
     }
   }
 
+// 4. Perbarui grafik batang Sumber Pertumbuhan (SoG) Lapangan Usaha (Slide 11)
+      if (
+        xml.includes("Industri Pengolahan") &&
+        xml.includes("Konstruksi") &&
+        xml.includes("Lainnya") &&
+        Array.isArray(d.sog?.["Y-on-Y"])
+      ) {
+        const sogMap = {};
+        let lainnyaSum = 0;
+        for (const item of d.sog["Y-on-Y"]) {
+          const nm = String(item.lapangan_usaha || "").toLowerCase();
+          const val = Number(item.source_growth || 0);
+          if (nm.includes("pertanian")) sogMap["pertanian"] = val;
+          else if (nm.includes("pertambangan")) sogMap["pertambangan"] = val;
+          else if (nm.includes("industri pengolahan")) sogMap["industri pengolahan"] = val;
+          else if (nm.includes("konstruksi")) sogMap["konstruksi"] = val;
+          else if (nm.includes("perdagangan")) sogMap["perdagangan"] = val;
+          else lainnyaSum += val;
+        }
+        sogMap["lainnya"] = lainnyaSum;
+
+        // Perbarui nilai batang paling kanan (periode berjalan / idx terakhir)
+        xml = xml.replace(/<c:ser>[\s\S]*?<\/c:ser>/g, (serBlock) => {
+          const txMatch = serBlock.match(/<c:tx>[\s\S]*?<c:v>([^<]+)<\/c:v>[\s\S]*?<\/c:tx>/);
+          if (!txMatch) return serBlock;
+          const label = txMatch[1].trim().toLowerCase();
+          const matchedKey = Object.keys(sogMap).find((k) => label.includes(k));
+          if (!matchedKey) return serBlock;
+          const newVal = sogMap[matchedKey].toFixed(2);
+          return serBlock.replace(
+            /(<c:val>[\s\S]*?<c:pt idx="2">[\s\S]*?<c:v>)[^<]+(<\/c:v>)/,
+            `$1${newVal}$2`
+          );
+        });
+      }
+  // 5. Perbarui grafik batang Sumber Pertumbuhan (SoG) Pengeluaran (Slide 14)
+      if (
+        (xml.includes("Ekspor ke LN") || xml.includes("Ekspor Luar Negeri")) &&
+        xml.includes("PMTB") &&
+        xml.includes("Lainnya") &&
+        Array.isArray(d.pengeluaran?.sog?.["Y-on-Y"])
+      ) {
+        const sogPengMap = {};
+        let lainnyaSum = 0;
+        for (const item of d.pengeluaran.sog["Y-on-Y"]) {
+          const nm = String(item.lapangan_usaha || "").toLowerCase();
+          const val = Number(item.source_growth || 0);
+          if (nm.includes("rumah tangga")) sogPengMap["rumahtangga"] = val;
+          else if (nm.includes("pemerintah")) sogPengMap["pemerintah"] = val;
+          else if (nm.includes("pembentukan modal tetap bruto") || nm.includes("pmtb")) sogPengMap["pmtb"] = val;
+          else if (nm.includes("ekspor luar negeri")) sogPengMap["ekspor"] = val;
+          else lainnyaSum += val; // LNPRT + Inventori + Impor LN + Net Ekspor Antar Daerah
+        }
+        sogPengMap["lainnya"] = lainnyaSum;
+
+        // Perbarui nilai batang paling kanan (periode berjalan / idx="2")
+        xml = xml.replace(/<c:ser>[\s\S]*?<\/c:ser>/g, (serBlock) => {
+          const txMatch = serBlock.match(/<c:tx>[\s\S]*?<c:v>([^<]+)<\/c:v>[\s\S]*?<\/c:tx>/);
+          if (!txMatch) return serBlock;
+          const label = txMatch[1].trim().toLowerCase();
+          let matchedKey = null;
+          if (label.includes("rumah tangga") || label.includes("rumahtangga")) matchedKey = "rumahtangga";
+          else if (label.includes("pemerintah")) matchedKey = "pemerintah";
+          else if (label.includes("pmtb")) matchedKey = "pmtb";
+          else if (label.includes("ekspor")) matchedKey = "ekspor";
+          else if (label.includes("lainnya")) matchedKey = "lainnya";
+          if (!matchedKey) return serBlock;
+
+          const newVal = sogPengMap[matchedKey].toFixed(2);
+          return serBlock.replace(
+            /(<c:val>[\s\S]*?<c:pt idx="2">[\s\S]*?<c:v>)[^<]+(<\/c:v>)/,
+            `$1${newVal}$2`
+          );
+        });
+      }
   async function initPptGenerator() {
     const yearSel = document.getElementById("ppt-year-select");
     const quarterSel = document.getElementById("ppt-quarter-select");
@@ -368,7 +443,39 @@ const nmYoy = nmRes[`${year - 1}Q${qNum}`] || {};
           ]);
         }
       }
-
+// Slide 11: Sumber Pertumbuhan (SoG) Tertinggi Menurut Lapangan Usaha (y-on-y)
+      const sogYoy = Array.isArray(dNow.sog?.["Y-on-Y"]) ? dNow.sog["Y-on-Y"] : [];
+      if (sogYoy.length > 0) {
+        const topSog = [...sogYoy].sort(
+          (a, b) => (b.source_growth ?? -999) - (a.source_growth ?? -999)
+        )[0];
+        const cleanSogName = String(topSog.lapangan_usaha || "-")
+          .replace(/^[A-Z,\s]+\.\s*/, "")
+          .trim();
+        replacements.push(["{{SOG_TOP_NAMA}}", cleanSogName]);
+        replacements.push(["{{SOG_TOP_VAL}}", fmtID(topSog.source_growth, 2)]);
+        // Fallback jika masih ada teks statis 1,82 di kalimat Slide 11
+        replacements.push(["sebesar 1,82%", `sebesar ${fmtID(topSog.source_growth, 2)}%`]);
+      }
+// Slide 14: Sumber Pertumbuhan (SoG) Tertinggi Menurut Pengeluaran (y-on-y)
+      const sogPengYoy = Array.isArray(dNow.pengeluaran?.sog?.["Y-on-Y"])
+        ? dNow.pengeluaran.sog["Y-on-Y"]
+        : [];
+      if (sogPengYoy.length > 0) {
+        const topSogPeng = [...sogPengYoy].sort(
+          (a, b) => (b.source_growth ?? -999) - (a.source_growth ?? -999)
+        )[0];
+        const cleanSogPengName = String(topSogPeng.lapangan_usaha || "-")
+          .replace(/^\d+\.\s*/, "")
+          .replace(/\s*\(-\)\s*$/, "")
+          .replace(/^Pengeluaran\s+/i, "")
+          .trim();
+        replacements.push(["{{SOG_PENG_TOP_NAMA}}", cleanSogPengName]);
+        replacements.push(["{{SOG_PENG_TOP_VAL}}", fmtID(topSogPeng.source_growth, 2)]);
+        // Fallback jika masih ada teks statis 3,22 di kalimat Slide 14
+        replacements.push(["sebesar 3,22%", `sebesar ${fmtID(topSogPeng.source_growth, 2)}%`]);
+      }
+      
       if (presenter) {
         replacements.push(["Dr. Asep Riyadi, S.Si, M.M.", presenter]);
       }
