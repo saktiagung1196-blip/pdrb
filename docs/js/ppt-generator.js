@@ -316,7 +316,7 @@ const nmYoy = nmRes[`${year - 1}Q${qNum}`] || {};
 ["{{ADHB_NM_QOQ}}", nmQoq.adhb_nonmigas != null ? toTriliun(nmQoq.adhb_nonmigas) : "-"],
 ["{{ADHK_NM_YOY}}", nmYoy.adhk_nonmigas != null ? toTriliun(nmYoy.adhk_nonmigas) : "-"],
 ["{{ADHB_NM_YOY}}", nmYoy.adhb_nonmigas != null ? toTriliun(nmYoy.adhb_nonmigas) : "-"],
-
+];
       // Slide 9: Top 3 Lapangan Usaha
       if (Array.isArray(dNow.sectors) && dNow.sectors.length >= 3) {
         const topDist = [...dNow.sectors].sort((a, b) => (b.distribusi || 0) - (a.distribusi || 0));
