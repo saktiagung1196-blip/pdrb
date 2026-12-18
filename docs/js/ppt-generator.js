@@ -368,8 +368,9 @@
           return updated;
         });
       }
-      // 6. Perbarui 3 label sumbu X grafik batang Slide 6 & Slide 7 (Dengan/Tanpa Migas)
 
+// 6. Perbarui 3 label sumbu X grafik batang Slide 6 & Slide 7 (Dengan/Tanpa Migas)
+      if (
         /Triwulan\s+III[\s\S]{0,20}2025/i.test(xml) &&
         /Triwulan\s+III[\s\S]{0,20}2026/i.test(xml)
       ) {
@@ -378,6 +379,10 @@
           .replace(/(<c:cat>[\s\S]*?<c:pt idx="1">[\s\S]*?<c:v>)[\s\S]*?(<\/c:v>)/g, `$1${lblQoq}$2`)
           .replace(/(<c:cat>[\s\S]*?<c:pt idx="2">[\s\S]*?<c:v>)[\s\S]*?(<\/c:v>)/g, `$1${lblNow}$2`);
       }
+
+      zip.file(path, xml);
+    }
+  }
 
   async function initPptGenerator() {
     const yearSel = document.getElementById("ppt-year-select");
