@@ -107,6 +107,7 @@
   }
 
   // Perbarui angka grafik batang Distribusi & Pertumbuhan (Lapangan Usaha Slide 9)
+// Perbarui angka grafik batang Distribusi & Pertumbuhan (Slide 9 Lapangan Usaha & Slide 12 Pengeluaran)
   async function updateChartsInZip(zip, d, targetYear, targetQNum) {
     const chartFiles = Object.keys(zip.files).filter((p) =>
       /^ppt\/charts\/chart\d+\.xml$/.test(p)
@@ -117,6 +118,19 @@
           name: s.lapangan_usaha.toLowerCase(),
           dist: s.distribusi != null ? Number(s.distribusi.toFixed(2)) : 0,
           yoy: s.yoy != null ? Number(s.yoy.toFixed(2)) : 0,
+        }))
+      : [];
+
+    const pengSectors = Array.isArray(d.pengeluaran?.sectors)
+      ? d.pengeluaran.sectors.map((p) => ({
+          name: String(p.lapangan_usaha || "")
+            .replace(/^\d+\.\s*/, "")
+            .replace(/\s*\(-\)\s*$/, "")
+            .replace(/^Pengeluaran\s+/i, "")
+            .trim()
+            .toLowerCase(),
+          dist: p.distribusi != null ? Number(Math.abs(p.distribusi).toFixed(2)) : 0,
+          yoy: p.yoy != null ? Number(p.yoy.toFixed(2)) : 0,
         }))
       : [];
 
@@ -144,6 +158,37 @@
               const found = sectorMap.find(
                 (s) => s.name.includes(catName) || catName.includes(s.name.split(",")[0])
               );
+              if (!found) return original;
+              return `<c:v>${isDist ? found.dist : found.yoy}</c:v>`;
+            });
+            xml = xml.replace(valBlockMatch[0], newValBlock);
+          }
+        }
+      }
+
+      // 3. Perbarui grafik batang Pengeluaran (Slide 12)
+      if (
+        pengSectors.length > 0 &&
+        xml.includes("Ekspor Luar Negeri") &&
+        (xml.includes("Konsumsi Rumah Tangga") || xml.includes("PMTB"))
+      ) {
+        const lower = xml.toLowerCase();
+        const isDist = lower.includes("distribusi");
+        const isGrowth = lower.includes("pertumbuhan") || lower.includes("y-on-y");
+        if (isDist || isGrowth) {
+          const valBlockMatch = xml.match(/<c:val>[\s\S]*?<\/c:val>/);
+          const catBlockMatch = xml.match(/<c:cat>[\s\S]*?<\/c:cat>/);
+          if (valBlockMatch && catBlockMatch) {
+            const cats = [...catBlockMatch[0].matchAll(/<c:v>([^<]+)<\/c:v>/g)].map((m) =>
+              m[1].trim().toLowerCase()
+            );
+            let idx = 0;
+            const newValBlock = valBlockMatch[0].replace(/<c:v>[^<]+<\/c:v>/g, (original) => {
+              const catName = cats[idx++] || "";
+              const found = pengSectors.find((p) => {
+                if (catName === "pmtb") return p.name.includes("pembentukan modal tetap bruto");
+                return p.name.includes(catName) || catName.includes(p.name);
+              });
               if (!found) return original;
               return `<c:v>${isDist ? found.dist : found.yoy}</c:v>`;
             });
