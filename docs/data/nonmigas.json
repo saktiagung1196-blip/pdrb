@@ -1,0 +1,135 @@
+{
+  "2022Q1": {
+    "adhb_nonmigas": 195254847.144733,
+    "adhk_nonmigas": 113273332.394572,
+    "yoy_nonmigas": null,
+    "qoq_nonmigas": null,
+    "ctc_nonmigas": null
+  },
+  "2022Q2": {
+    "adhb_nonmigas": 194877339.432078,
+    "adhk_nonmigas": 113310238.587474,
+    "yoy_nonmigas": null,
+    "qoq_nonmigas": 0.032582,
+    "ctc_nonmigas": null
+  },
+  "2022Q3": {
+    "adhb_nonmigas": 199587755.866459,
+    "adhk_nonmigas": 118679116.259224,
+    "yoy_nonmigas": null,
+    "qoq_nonmigas": 4.738211,
+    "ctc_nonmigas": null
+  },
+  "2022Q4": {
+    "adhb_nonmigas": 209552787.112807,
+    "adhk_nonmigas": 118865313.01547,
+    "yoy_nonmigas": null,
+    "qoq_nonmigas": 0.156891,
+    "ctc_nonmigas": null
+  },
+  "2023Q1": {
+    "adhb_nonmigas": 210039292.77486,
+    "adhk_nonmigas": 117876327.759134,
+    "yoy_nonmigas": 4.063618,
+    "qoq_nonmigas": -0.832022,
+    "ctc_nonmigas": 4.063618
+  },
+  "2023Q2": {
+    "adhb_nonmigas": 210763509.588171,
+    "adhk_nonmigas": 119569389.404226,
+    "yoy_nonmigas": 5.523906,
+    "qoq_nonmigas": 1.436303,
+    "ctc_nonmigas": 4.793881
+  },
+  "2023Q3": {
+    "adhb_nonmigas": 216411143.148317,
+    "adhk_nonmigas": 123734222.789536,
+    "yoy_nonmigas": 4.259474,
+    "qoq_nonmigas": 3.483194,
+    "ctc_nonmigas": 4.610186
+  },
+  "2023Q4": {
+    "adhb_nonmigas": 220322725.244061,
+    "adhk_nonmigas": 124081022.459328,
+    "yoy_nonmigas": 4.387915,
+    "qoq_nonmigas": 0.280278,
+    "ctc_nonmigas": 4.553262
+  },
+  "2024Q1": {
+    "adhb_nonmigas": 221559135.863814,
+    "adhk_nonmigas": 122532384.900899,
+    "yoy_nonmigas": 3.949951,
+    "qoq_nonmigas": -1.248086,
+    "ctc_nonmigas": 3.949951
+  },
+  "2024Q2": {
+    "adhb_nonmigas": 230268237.318787,
+    "adhk_nonmigas": 125078312.662829,
+    "yoy_nonmigas": 4.607302,
+    "qoq_nonmigas": 2.077759,
+    "ctc_nonmigas": 4.28097
+  },
+  "2024Q3": {
+    "adhb_nonmigas": 241298206.417324,
+    "adhk_nonmigas": 128627918.557466,
+    "yoy_nonmigas": 3.955006,
+    "qoq_nonmigas": 2.837907,
+    "ctc_nonmigas": 4.1693
+  },
+  "2024Q4": {
+    "adhb_nonmigas": 247692244.4826,
+    "adhk_nonmigas": 128916936.245258,
+    "yoy_nonmigas": 3.897384,
+    "qoq_nonmigas": 0.224693,
+    "ctc_nonmigas": 4.099771
+  },
+  "2025Q1": {
+    "adhb_nonmigas": 252319464.62243,
+    "adhk_nonmigas": 129381575.223409,
+    "yoy_nonmigas": 5.589698,
+    "qoq_nonmigas": 0.360417,
+    "ctc_nonmigas": 5.589698
+  },
+  "2025Q2": {
+    "adhb_nonmigas": 255297769.216841,
+    "adhk_nonmigas": 131405437.543545,
+    "yoy_nonmigas": 5.058531,
+    "qoq_nonmigas": 1.564259,
+    "ctc_nonmigas": 5.321384
+  },
+  "2025Q3": {
+    "adhb_nonmigas": 266771058.661294,
+    "adhk_nonmigas": 135748854.483976,
+    "yoy_nonmigas": 5.536073,
+    "qoq_nonmigas": 3.305356,
+    "ctc_nonmigas": 5.394781
+  },
+  "2025Q4": {
+    "adhb_nonmigas": 269187492.422645,
+    "adhk_nonmigas": 135877912.752752,
+    "yoy_nonmigas": 5.399583,
+    "qoq_nonmigas": 0.095071,
+    "ctc_nonmigas": 5.396007
+  },
+  "2026Q1": {
+    "adhb_nonmigas": 273498593.8519268,
+    "adhk_nonmigas": 136866643.52150002,
+    "yoy_nonmigas": 5.785266,
+    "qoq_nonmigas": 0.727661,
+    "ctc_nonmigas": 5.785266
+  },
+  "2026Q2": {
+    "adhb_nonmigas": 281078974.89820886,
+    "adhk_nonmigas": 138884719.4950573,
+    "yoy_nonmigas": 5.69176,
+    "qoq_nonmigas": 1.474483,
+    "ctc_nonmigas": 5.73815
+  },
+  "2026Q3": {
+    "adhb_nonmigas": 292538207.5705833,
+    "adhk_nonmigas": 142835232.1270601,
+    "yoy_nonmigas": 5.220212,
+    "qoq_nonmigas": 2.844454,
+    "ctc_nonmigas": 5.560841
+  }
+}
