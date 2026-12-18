@@ -261,12 +261,17 @@
       const yPrevQ = qNum === 1 ? year - 1 : year;
       const qPrevName = { 1: "Triwulan I", 2: "Triwulan II", 3: "Triwulan III", 4: "Triwulan IV" }[qPrevNum];
 
-      const [dNow, dQoq, dYoy, tplRes] = await Promise.all([
+      const [dNow, dQoq, dYoy, tplRes, nmRes] = await Promise.all([
         fetchPeriodData(year, quarter),
         fetchPeriodData(yPrevQ, qPrevName),
         fetchPeriodData(year - 1, quarter),
         fetch(TEMPLATE_PATH),
+        fetch("./data/nonmigas.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
       ]);
+
+const nmNow = nmRes[`${year}Q${qNum}`] || {};
+const nmQoq = nmRes[`${yPrevQ}Q${qPrevNum}`] || {};
+const nmYoy = nmRes[`${year - 1}Q${qNum}`] || {};
 
       if (!dNow) throw new Error(`Data periode ${qlabelShort(quarter)} ${year} tidak ditemukan.`);
       if (!tplRes.ok) throw new Error(`Template tidak ditemukan di ${TEMPLATE_PATH}.`);
@@ -302,16 +307,15 @@
         ["{{ADHK_YOY}}", toTriliun(kYoy.adhk)],
         ["{{ADHB_YOY}}", toTriliun(kYoy.adhb)],
 
-        // Slide 7 (Tanpa Migas — fallback jika JSON belum punya field non-migas)
-        ["{{YOY_NM}}", fmtID(k.yoy_nonmigas ?? k.yoy, 2)],
-        ["{{QOQ_NM}}", fmtID(k.qoq_nonmigas ?? k.qoq, 2)],
-        ["{{ADHK_NM_NOW}}", toTriliun(k.adhk_nonmigas ?? k.adhk)],
-        ["{{ADHB_NM_NOW}}", toTriliun(k.adhb_nonmigas ?? k.adhb)],
-        ["{{ADHK_NM_QOQ}}", toTriliun(kQoq.adhk_nonmigas ?? kQoq.adhk)],
-        ["{{ADHB_NM_QOQ}}", toTriliun(kQoq.adhb_nonmigas ?? kQoq.adhb)],
-        ["{{ADHK_NM_YOY}}", toTriliun(kYoy.adhk_nonmigas ?? kYoy.adhk)],
-        ["{{ADHB_NM_YOY}}", toTriliun(kYoy.adhb_nonmigas ?? kYoy.adhb)],
-      ];
+// Slide 7 (Tanpa Migas — dari docs/data/nonmigas.json)
+["{{YOY_NM}}", nmNow.yoy_nonmigas != null ? fmtID(nmNow.yoy_nonmigas, 2) : "-"],
+["{{QOQ_NM}}", nmNow.qoq_nonmigas != null ? fmtID(nmNow.qoq_nonmigas, 2) : "-"],
+["{{ADHK_NM_NOW}}", nmNow.adhk_nonmigas != null ? toTriliun(nmNow.adhk_nonmigas) : "-"],
+["{{ADHB_NM_NOW}}", nmNow.adhb_nonmigas != null ? toTriliun(nmNow.adhb_nonmigas) : "-"],
+["{{ADHK_NM_QOQ}}", nmQoq.adhk_nonmigas != null ? toTriliun(nmQoq.adhk_nonmigas) : "-"],
+["{{ADHB_NM_QOQ}}", nmQoq.adhb_nonmigas != null ? toTriliun(nmQoq.adhb_nonmigas) : "-"],
+["{{ADHK_NM_YOY}}", nmYoy.adhk_nonmigas != null ? toTriliun(nmYoy.adhk_nonmigas) : "-"],
+["{{ADHB_NM_YOY}}", nmYoy.adhb_nonmigas != null ? toTriliun(nmYoy.adhb_nonmigas) : "-"],
 
       // Slide 9: Top 3 Lapangan Usaha
       if (Array.isArray(dNow.sectors) && dNow.sectors.length >= 3) {
