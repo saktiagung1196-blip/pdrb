@@ -280,18 +280,43 @@
         }
       }
 
-      // Slide 12: Top 3 Pengeluaran
-      const peng = dNow.pengeluaran || dNow.expenditure || [];
-      if (Array.isArray(peng) && peng.length >= 3) {
-        const topPDist = [...peng].sort((a, b) => (b.distribusi || 0) - (a.distribusi || 0));
-        const topPYoy = [...peng].sort((a, b) => (b.yoy || -999) - (a.yoy || -999));
+     // Slide 12: Top 3 Pengeluaran (struktur: dNow.pengeluaran.sectors)
+      const peng = Array.isArray(dNow.pengeluaran?.sectors)
+        ? dNow.pengeluaran.sectors
+        : [];
+
+      if (peng.length >= 3) {
+        const cleanPengName = (raw) =>
+          String(raw || "-")
+            .replace(/^\d+\.\s*/, "")        // hapus "1. ", "2. ", dst.
+            .replace(/\s*\(-\)\s*$/, "")     // hapus " (-)" pada Impor LN
+            .replace(/^Pengeluaran\s+/i, "") // "Pengeluaran Konsumsi..." -> "Konsumsi..."
+            .trim();
+
+        const topPDist = [...peng].sort(
+          (a, b) => (b.distribusi ?? -999) - (a.distribusi ?? -999)
+        );
+        const topPYoy = [...peng].sort(
+          (a, b) => (b.yoy ?? -999) - (a.yoy ?? -999)
+        );
+
         for (let i = 0; i < 3; i++) {
-          const namaD = topPDist[i].komponen || topPDist[i].pengeluaran || topPDist[i].name || "-";
-          const namaY = topPYoy[i].komponen || topPYoy[i].pengeluaran || topPYoy[i].name || "-";
-          replacements.push([`{{TOP_PENG_DIST_${i + 1}_NAMA}}`, namaD]);
-          replacements.push([`{{TOP_PENG_DIST_${i + 1}_VAL}}`, fmtID(topPDist[i].distribusi, 2)]);
-          replacements.push([`{{TOP_PENG_YOY_${i + 1}_NAMA}}`, namaY]);
-          replacements.push([`{{TOP_PENG_YOY_${i + 1}_VAL}}`, fmtID(topPYoy[i].yoy, 2)]);
+          replacements.push([
+            `{{TOP_PENG_DIST_${i + 1}_NAMA}}`,
+            cleanPengName(topPDist[i].lapangan_usaha),
+          ]);
+          replacements.push([
+            `{{TOP_PENG_DIST_${i + 1}_VAL}}`,
+            fmtID(topPDist[i].distribusi, 2),
+          ]);
+          replacements.push([
+            `{{TOP_PENG_YOY_${i + 1}_NAMA}}`,
+            cleanPengName(topPYoy[i].lapangan_usaha),
+          ]);
+          replacements.push([
+            `{{TOP_PENG_YOY_${i + 1}_VAL}}`,
+            fmtID(topPYoy[i].yoy, 2),
+          ]);
         }
       }
 
