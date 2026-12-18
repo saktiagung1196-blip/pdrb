@@ -1,7 +1,6 @@
 /**
- * Generator Bahan Tayang BRS (.pptx) — Mode Direct Replace (JSZip)
- * Mempertahankan 100% desain, logo, layout, font, dan warna dari template asli:
- * docs/template/brs_template.pptx
+ * Generator Bahan Tayang BRS (.pptx) — Mode Direct Replace (JSZip) v2
+ * Menangani teks terpecah <a:t> di XML PowerPoint (misal 4,65 dan % terpisah)
  */
 (function () {
   "use strict";
@@ -29,7 +28,6 @@
   const toTriliun = (v) =>
     v == null || !Number.isFinite(+v) ? null : fmtID(v / 1000000, 2);
 
-  // Escape karakter khusus XML
   const escapeXml = (str) =>
     String(str)
       .replace(/&/g, "&amp;")
@@ -41,7 +39,6 @@
   // Ganti teks langsung di dalam XML (aman terhadap format <a:t>)
   function replaceAllInXml(xml, replacements) {
     let out = xml;
-    // Urutkan dari string terpanjang ke terpendek agar tidak bentrok
     const sorted = [...replacements].sort((a, b) => b[0].length - a[0].length);
     for (const [find, replaceWith] of sorted) {
       if (!find || replaceWith == null) continue;
@@ -93,10 +90,8 @@
 
     const year = document.getElementById("ppt-year-select")?.value;
     const quarter = document.getElementById("ppt-quarter-select")?.value;
-    const releaseNo =
-      document.getElementById("ppt-release-no")?.value?.trim() || "";
-    const presenter =
-      document.getElementById("ppt-presenter")?.value?.trim() || "";
+    const releaseNo = document.getElementById("ppt-release-no")?.value?.trim() || "";
+    const presenter = document.getElementById("ppt-presenter")?.value?.trim() || "";
 
     try {
       if (btn) btn.disabled = true;
@@ -112,9 +107,7 @@
         throw new Error(`Data periode ${qlabelShort(quarter)} ${year} tidak ditemukan.`);
       }
       if (!tplRes.ok) {
-        throw new Error(
-          `Template tidak ditemukan di ${TEMPLATE_PATH}. Pastikan file .pptx sudah diunggah.`
-        );
+        throw new Error(`Template tidak ditemukan di ${TEMPLATE_PATH}.`);
       }
 
       const d = await dataRes.json();
@@ -122,7 +115,6 @@
       const tplBuffer = await tplRes.arrayBuffer();
       const zip = await JSZip.loadAsync(tplBuffer);
 
-      // Siapkan pasangan [teks lama di template Q3-2026, teks baru]
       const qFull = qlabelFull(quarter);
       const qUpper = qFull.toUpperCase();
       const yoyStr = fmtID(k.yoy, 2);
@@ -131,19 +123,26 @@
       const adhbT = toTriliun(k.adhb);
       const adhkT = toTriliun(k.adhk);
 
+      // Daftar penggantian — termasuk angka TANPA tanda '%' agar tetap kena walau tag <a:t> terpecah!
       const replacements = [
-        // Periode judul & isi
+        // Periode lengkap
         ["TRIWULAN III - 2026", `${qUpper} - ${year}`],
         ["TRIWULAN III-2026", `${qUpper}-${year}`],
         ["Triwulan III-2026", `${qFull}-${year}`],
         ["Triwulan III - 2026", `${qFull} - ${year}`],
         ["Triwulan III 2026", `${qFull} ${year}`],
         ["Triwulan III Tahun 2026", `${qFull} Tahun ${year}`],
+        // Fallback jika "Triwulan" dan "III-2026" terpecah di XML
+        ["III-2026", `${qFull.replace("Triwulan ", "")}-${year}`],
+        ["III 2026", `${qFull.replace("Triwulan ", "")} ${year}`],
 
-        // Angka KPI Dengan Migas (mengacu pada nilai asli template Q3-2026)
+        // Angka KPI Dengan Migas (tanpa % supaya lingkaran oval ikut berubah!)
         ["4,65%", `${yoyStr}%`],
+        ["4,65", yoyStr],
         ["3,45%", `${qoqStr}%`],
+        ["3,45", qoqStr],
         ["4,76%", `${ctcStr}%`],
+        ["4,76", ctcStr],
       ];
 
       if (adhbT) {
@@ -155,10 +154,8 @@
         replacements.push(["159,88", adhkT]);
       }
       if (releaseNo) {
-        replacements.push([
-          "No. 59/11/14/Th. XXVII, 5 November 2026",
-          releaseNo,
-        ]);
+        replacements.push(["No. 59/11/14/Th. XXVII, 5 November 2026", releaseNo]);
+        replacements.push(["5 November 2026", releaseNo]);
       }
       if (presenter) {
         replacements.push(["Dr. Asep Riyadi, S.Si, M.M.", presenter]);
@@ -166,7 +163,6 @@
 
       if (statusEl) statusEl.textContent = "⏳ Menyuntikkan angka baru ke dalam slide...";
 
-      // Proses semua file slide XML
       const slideFiles = Object.keys(zip.files).filter((path) =>
         /^ppt\/slides\/slide\d+\.xml$/.test(path)
       );
@@ -177,7 +173,6 @@
         zip.file(path, updatedXml);
       }
 
-      // Generate blob PPTX baru dan unduh
       const blob = await zip.generateAsync({
         type: "blob",
         mimeType:
@@ -195,7 +190,7 @@
       URL.revokeObjectURL(url);
 
       if (statusEl) {
-        statusEl.textContent = `✅ Berhasil mengunduh ${outName} (100% mengikuti desain template asli)!`;
+        statusEl.textContent = `✅ Berhasil mengunduh ${outName}!`;
       }
     } catch (err) {
       if (statusEl) statusEl.textContent = `❌ Gagal: ${err.message}`;
