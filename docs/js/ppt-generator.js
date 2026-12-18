@@ -56,17 +56,87 @@
   }
 
   // Potong titik grafik garis Slide 8 (hapus periode setelah tahun/triwulan terpilih)
+// Potong titik grafik garis tren Slide 8, 10, 13 (mendukung multi-level axis Q1-Q4 & Tahun)
   function trimTimeSeriesChart(xml, targetYear, targetQNum) {
+    // 1. Cek multi-level category (<c:multiLvlStrCache>) — seperti di Slide 8
+    const lvlMatches = [...xml.matchAll(/<c:lvl>([\s\S]*?)<\/c:lvl>/g)];
+    if (lvlMatches.length >= 2) {
+      // lvl[0] = Q1, Q2, Q3, Q4 ; lvl[1] = 2022, 2023, ..., 2026
+      const qPts = [
+        ...lvlMatches[0][1].matchAll(
+          /<c:pt idx="(\d+)">[\s\S]*?<c:v>([^<]+)<\/c:v>[\s\S]*?<\/c:pt>/g
+        ),
+      ].map((m) => ({ idx: Number(m[1]), val: m[2].trim() }));
+
+      const yPts = [
+        ...lvlMatches[1][1].matchAll(
+          /<c:pt idx="(\d+)">[\s\S]*?<c:v>([^<]+)<\/c:v>[\s\S]*?<\/c:pt>/g
+        ),
+      ].map((m) => ({ idx: Number(m[1]), val: m[2].trim() }));
+
+      if (qPts.length >= 4 && yPts.length >= 1) {
+        let keepCount = qPts.length;
+        let currentYear = null;
+        for (let i = 0; i < qPts.length; i++) {
+          const yFound = yPts.find((p) => p.idx === qPts[i].idx);
+          if (yFound && /20\d{2}/.test(yFound.val)) {
+            currentYear = Number(yFound.val.match(/20\d{2}/)[0]);
+          }
+          const qm = qPts[i].val.match(/Q([1-4])/i);
+          if (currentYear && qm) {
+            const qn = Number(qm[1]);
+            if (
+              currentYear > targetYear ||
+              (currentYear === targetYear && qn > targetQNum)
+            ) {
+              keepCount = i;
+              break;
+            }
+          }
+        }
+
+        if (keepCount < qPts.length && keepCount >= 1) {
+          const filterPts = (block) => {
+            let out = block.replace(
+              /<c:ptCount val="\d+"\s*\/>/g,
+              `<c:ptCount val="${keepCount}"/>`
+            );
+            out = out.replace(
+              /<c:pt idx="(\d+)">[\s\S]*?<\/c:pt>/g,
+              (full, idx) => (Number(idx) < keepCount ? full : "")
+            );
+            return out;
+          };
+
+          let updated = xml.replace(/<c:multiLvlStrCache>[\s\S]*?<\/c:multiLvlStrCache>/g, (b) => {
+            let out = b.replace(
+              /<c:ptCount val="\d+"\s*\/>/g,
+              `<c:ptCount val="${keepCount}"/>`
+            );
+            out = out.replace(/<c:lvl>[\s\S]*?<\/c:lvl>/g, (lvl) =>
+              lvl.replace(/<c:pt idx="(\d+)">[\s\S]*?<\/c:pt>/g, (full, idx) =>
+                Number(idx) < keepCount ? full : ""
+              )
+            );
+            return out;
+          });
+          updated = updated.replace(/<c:val>[\s\S]*?<\/c:val>/g, (b) =>
+            filterPts(b)
+          );
+          return updated;
+        }
+      }
+    }
+
+    // 2. Fallback untuk grafik kategori 1 level biasa
     const catMatch = xml.match(/<c:cat>[\s\S]*?<\/c:cat>/);
     if (!catMatch) return xml;
-
     const pts = [
       ...catMatch[0].matchAll(
         /<c:pt idx="(\d+)">[\s\S]*?<c:v>([^<]+)<\/c:v>[\s\S]*?<\/c:pt>/g
       ),
     ];
     if (pts.length < 4) return xml;
-
     const hasQ = pts.some((m) => /Q[1-4]/i.test(m[2]));
     const hasYear = pts.some((m) => /20\d{2}/.test(m[2]));
     if (!hasQ || !hasYear) return xml;
