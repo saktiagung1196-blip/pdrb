@@ -370,14 +370,15 @@
       }
 
 // 6. Perbarui 3 label sumbu X grafik batang Slide 6 & Slide 7 (Dengan/Tanpa Migas)
+// 6. Perbarui 3 label sumbu X grafik batang Slide 6 & Slide 7 (Dengan/Tanpa Migas)
       if (
         /Triwulan\s+III[\s\S]{0,20}2025/i.test(xml) &&
         /Triwulan\s+III[\s\S]{0,20}2026/i.test(xml)
       ) {
         xml = xml
-          .replace(/(<c:cat>[\s\S]*?<c:pt idx="0">[\s\S]*?<c:v>)[\s\S]*?(<\/c:v>)/g, `$1${lblYoy}$2`)
-          .replace(/(<c:cat>[\s\S]*?<c:pt idx="1">[\s\S]*?<c:v>)[\s\S]*?(<\/c:v>)/g, `$1${lblQoq}$2`)
-          .replace(/(<c:cat>[\s\S]*?<c:pt idx="2">[\s\S]*?<c:v>)[\s\S]*?(<\/c:v>)/g, `$1${lblNow}$2`);
+          .replace(/Triwulan\s+III[\s\S]{0,15}2025/gi, lblYoy)
+          .replace(/Triwulan\s+II[\s\S]{0,15}2026/gi, lblQoq)
+          .replace(/Triwulan\s+III[\s\S]{0,15}2026/gi, lblNow);
       }
 
       zip.file(path, xml);
