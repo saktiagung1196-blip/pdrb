@@ -120,9 +120,21 @@
             );
             return out;
           });
-          updated = updated.replace(/<c:val>[\s\S]*?<\/c:val>/g, (b) =>
-            filterPts(b)
-          );
+// Pastikan SEMUA blok <c:val> dan <c:numCache> ikut terpotong ke keepCount
+          const filterValBlock = (block) => {
+            let out = block.replace(
+              /<c:ptCount\s+val="\d+"\s*\/?>/g,
+              `<c:ptCount val="${keepCount}"/>`
+            );
+            out = out.replace(
+              /<c:pt\s+idx="(\d+)"[^>]*>[\s\S]*?<\/c:pt>/g,
+              (full, idx) => (Number(idx) < keepCount ? full : "")
+            );
+            return out;
+          };
+
+          updated = updated.replace(/<c:val>[\s\S]*?<\/c:val>/g, filterValBlock);
+          updated = updated.replace(/<c:numCache>[\s\S]*?<\/c:numCache>/g, filterValBlock);
           return updated;
         }
       }
