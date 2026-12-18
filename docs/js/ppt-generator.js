@@ -368,7 +368,13 @@
           return updated;
         });
       }
-
+      // 6. Perbarui 3 label sumbu X grafik batang Slide 6 & Slide 7 (Dengan/Tanpa Migas)
+      if (
+        xml.includes("Triwulan III 2025") &&
+        xml.includes("Triwulan III 2026")
+      ) {
+        xml = update3Labels(xml, lblYoy, lblQoq, lblNow);
+      }
       zip.file(path, xml);
     }
   }
