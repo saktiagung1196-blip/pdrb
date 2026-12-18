@@ -1,12 +1,18 @@
 /**
- * Generator Bahan Tayang BRS (.pptx) — Mode Direct Replace (JSZip) v3
- * Mempertahankan 100% desain, logo, layout, font, dan warna dari template asli:
- * docs/template/brs_template.pptx
+ * Generator Bahan Tayang BRS (.pptx) — Mode Placeholder Injection v4 (JSZip)
+ * Bekerja dengan template: docs/template/brs_template.pptx
  */
 (function () {
   "use strict";
 
   const TEMPLATE_PATH = "./template/brs_template.pptx";
+
+  const ROMAN = {
+    "Triwulan I": "I",
+    "Triwulan II": "II",
+    "Triwulan III": "III",
+    "Triwulan IV": "IV",
+  };
 
   const qlabelShort = (q) =>
     ({
@@ -16,7 +22,15 @@
       "Triwulan IV": "TW IV",
     }[q] || q);
 
-  const qlabelFull = (q) => q || "Triwulan III";
+  const qToNum = (q) =>
+    ({
+      "Triwulan I": 1,
+      "Triwulan II": 2,
+      "Triwulan III": 3,
+      "Triwulan IV": 4,
+    }[q] || 1);
+
+  const numToRoman = (n) => ({ 1: "I", 2: "II", 3: "III", 4: "IV" }[n] || "I");
 
   const fmtID = (v, d = 2) =>
     v == null || !Number.isFinite(+v)
@@ -27,7 +41,7 @@
         });
 
   const toTriliun = (v) =>
-    v == null || !Number.isFinite(+v) ? null : fmtID(v / 1000000, 2);
+    v == null || !Number.isFinite(+v) ? "-" : fmtID(v / 1000000, 2);
 
   const escapeXml = (str) =>
     String(str)
@@ -37,7 +51,6 @@
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&apos;");
 
-  // Ganti teks langsung di dalam XML (urut dari terpanjang agar tidak bentrok)
   function replaceAllInXml(xml, replacements) {
     let out = xml;
     const sorted = [...replacements].sort((a, b) => b[0].length - a[0].length);
@@ -49,57 +62,96 @@
     return out;
   }
 
-  // Perbarui angka grafik batang Distribusi (%) & Pertumbuhan (%) Lapangan Usaha di ppt/charts/chart*.xml
-  async function updateChartsInZip(zip, d) {
-    if (!Array.isArray(d.sectors) || d.sectors.length === 0) return;
+  // Potong titik grafik garis Slide 8 (hapus periode setelah tahun/triwulan terpilih)
+  function trimTimeSeriesChart(xml, targetYear, targetQNum) {
+    const catMatch = xml.match(/<c:cat>[\s\S]*?<\/c:cat>/);
+    if (!catMatch) return xml;
 
-    const sectorMap = d.sectors.map((s) => ({
-      name: s.lapangan_usaha.toLowerCase(),
-      dist: s.distribusi != null ? Number(s.distribusi.toFixed(2)) : 0,
-      yoy: s.yoy != null ? Number(s.yoy.toFixed(2)) : 0,
-    }));
+    const pts = [...catMatch[0].matchAll(/<c:pt idx="(\d+)">[\s\S]*?<c:v>([^<]+)<\/c:v>[\s\S]*?<\/c:pt>/g)];
+    if (pts.length < 4) return xml;
 
+    // Deteksi apakah grafik ini seri triwulanan (berisi Q1/Q2/Q3/Q4 dan tahun 202x)
+    const hasQ = pts.some((m) => /Q[1-4]/i.test(m[2]));
+    const hasYear = pts.some((m) => /20\d{2}/.test(m[2]));
+    if (!hasQ || !hasYear) return xml;
+
+    let keepCount = pts.length;
+    let currentYear = null;
+    for (let i = 0; i < pts.length; i++) {
+      const text = pts[i][2].trim();
+      const ym = text.match(/(20\d{2})/);
+      if (ym) currentYear = Number(ym[1]);
+      const qm = text.match(/Q([1-4])/i);
+      if (currentYear && qm) {
+        const qn = Number(qm[1]);
+        if (currentYear > targetYear || (currentYear === targetYear && qn > targetQNum)) {
+          keepCount = i;
+          break;
+        }
+      }
+    }
+
+    if (keepCount >= pts.length || keepCount < 1) return xml;
+
+    const filterCache = (block) => {
+      let out = block.replace(/<c:ptCount val="\d+"\s*\/>/g, `<c:ptCount val="${keepCount}"/>`);
+      out = out.replace(/<c:pt idx="(\d+)">[\s\S]*?<\/c:pt>/g, (full, idx) =>
+        Number(idx) < keepCount ? full : ""
+      );
+      return out;
+    };
+
+    let updated = xml.replace(/<c:cat>[\s\S]*?<\/c:cat>/g, (b) => filterCache(b));
+    updated = updated.replace(/<c:val>[\s\S]*?<\/c:val>/g, (b) => filterCache(b));
+    return updated;
+  }
+
+  // Perbarui angka grafik batang Distribusi & Pertumbuhan (Lapangan Usaha Slide 9)
+  async function updateChartsInZip(zip, d, targetYear, targetQNum) {
     const chartFiles = Object.keys(zip.files).filter((p) =>
       /^ppt\/charts\/chart\d+\.xml$/.test(p)
     );
 
+    const sectorMap = Array.isArray(d.sectors)
+      ? d.sectors.map((s) => ({
+          name: s.lapangan_usaha.toLowerCase(),
+          dist: s.distribusi != null ? Number(s.distribusi.toFixed(2)) : 0,
+          yoy: s.yoy != null ? Number(s.yoy.toFixed(2)) : 0,
+        }))
+      : [];
+
     for (const path of chartFiles) {
       let xml = await zip.file(path).async("string");
 
-      if (!xml.includes("Industri Pengolahan") || !xml.includes("Pertanian")) {
-        continue;
+      // 1. Potong titik grafik garis tren (Slide 8)
+      xml = trimTimeSeriesChart(xml, targetYear, targetQNum);
+
+      // 2. Perbarui grafik batang 17 Lapangan Usaha (Slide 9)
+      if (sectorMap.length > 0 && xml.includes("Industri Pengolahan") && xml.includes("Pertanian")) {
+        const lower = xml.toLowerCase();
+        const isDist = lower.includes("distribusi");
+        const isGrowth = lower.includes("pertumbuhan") || lower.includes("y-on-y");
+        if (isDist || isGrowth) {
+          const valBlockMatch = xml.match(/<c:val>[\s\S]*?<\/c:val>/);
+          const catBlockMatch = xml.match(/<c:cat>[\s\S]*?<\/c:cat>/);
+          if (valBlockMatch && catBlockMatch) {
+            const cats = [...catBlockMatch[0].matchAll(/<c:v>([^<]+)<\/c:v>/g)].map((m) =>
+              m[1].trim().toLowerCase()
+            );
+            let idx = 0;
+            const newValBlock = valBlockMatch[0].replace(/<c:v>[^<]+<\/c:v>/g, (original) => {
+              const catName = cats[idx++] || "";
+              const found = sectorMap.find(
+                (s) => s.name.includes(catName) || catName.includes(s.name.split(",")[0])
+              );
+              if (!found) return original;
+              return `<c:v>${isDist ? found.dist : found.yoy}</c:v>`;
+            });
+            xml = xml.replace(valBlockMatch[0], newValBlock);
+          }
+        }
       }
 
-      const lower = xml.toLowerCase();
-      const isDist = lower.includes("distribusi");
-      const isGrowth = lower.includes("pertumbuhan") || lower.includes("y-on-y");
-      if (!isDist && !isGrowth) continue;
-
-      const valBlockMatch = xml.match(/<c:val>[\s\S]*?<\/c:val>/);
-      const catBlockMatch = xml.match(/<c:cat>[\s\S]*?<\/c:cat>/);
-      if (!valBlockMatch || !catBlockMatch) continue;
-
-      const cats = [...catBlockMatch[0].matchAll(/<c:v>([^<]+)<\/c:v>/g)].map(
-        (m) => m[1].trim().toLowerCase()
-      );
-
-      let idx = 0;
-      const newValBlock = valBlockMatch[0].replace(
-        /<c:v>[^<]+<\/c:v>/g,
-        (original) => {
-          const catName = cats[idx++] || "";
-          const found = sectorMap.find(
-            (s) =>
-              s.name.includes(catName) ||
-              catName.includes(s.name.split(",")[0])
-          );
-          if (!found) return original;
-          const newVal = isDist ? found.dist : found.yoy;
-          return `<c:v>${newVal}</c:v>`;
-        }
-      );
-
-      xml = xml.replace(valBlockMatch[0], newValBlock);
       zip.file(path, xml);
     }
   }
@@ -111,21 +163,14 @@
 
     try {
       const meta = await fetch("./data/meta.json").then((r) => r.json());
-      const years = [...new Set(meta.periods.map((p) => p.year))].sort(
-        (a, b) => b - a
-      );
-      yearSel.innerHTML = years
-        .map((y) => `<option value="${y}">${y}</option>`)
-        .join("");
+      const years = [...new Set(meta.periods.map((p) => p.year))].sort((a, b) => b - a);
+      yearSel.innerHTML = years.map((y) => `<option value="${y}">${y}</option>`).join("");
       yearSel.value = meta.latest.year;
 
       const updateQuarters = () => {
         const qs = meta.periods.filter((p) => p.year === +yearSel.value);
         quarterSel.innerHTML = qs
-          .map(
-            (p) =>
-              `<option value="${p.quarter}">${qlabelShort(p.quarter)}</option>`
-          )
+          .map((p) => `<option value="${p.quarter}">${qlabelShort(p.quarter)}</option>`)
           .join("");
         quarterSel.value = qs.at(-1)?.quarter || "Triwulan I";
       };
@@ -134,16 +179,17 @@
       updateQuarters();
     } catch (e) {
       const statusEl = document.getElementById("ppt-status");
-      if (statusEl) {
-        statusEl.textContent = "❌ Gagal memuat daftar periode: " + e.message;
-      }
-      console.warn("Gagal memuat meta.json untuk Generator PPT:", e);
+      if (statusEl) statusEl.textContent = "❌ Gagal memuat daftar periode: " + e.message;
     }
 
     const genBtn = document.getElementById("ppt-generate-btn");
-    if (genBtn) {
-      genBtn.addEventListener("click", generateFromTemplate);
-    }
+    if (genBtn) genBtn.addEventListener("click", generateFromTemplate);
+  }
+
+  async function fetchPeriodData(year, quarter) {
+    const key = `${year}_${quarter.replaceAll(" ", "_")}`;
+    const res = await fetch(`./data/provinsi_${key}.json`);
+    return res.ok ? await res.json() : null;
   }
 
   async function generateFromTemplate() {
@@ -151,129 +197,129 @@
     const btn = document.getElementById("ppt-generate-btn");
 
     if (typeof JSZip === "undefined") {
-      if (statusEl) {
-        statusEl.textContent =
-          "❌ Pustaka JSZip belum termuat. Pastikan CDN JSZip ada di index.html.";
-      }
+      if (statusEl) statusEl.textContent = "❌ Pustaka JSZip belum termuat.";
       return;
     }
 
-    const year = document.getElementById("ppt-year-select")?.value;
+    const year = Number(document.getElementById("ppt-year-select")?.value);
     const quarter = document.getElementById("ppt-quarter-select")?.value;
-    const releaseNo =
-      document.getElementById("ppt-release-no")?.value?.trim() || "";
-    const presenter =
-      document.getElementById("ppt-presenter")?.value?.trim() || "";
+    const releaseNo = document.getElementById("ppt-release-no")?.value?.trim() || "";
+    const presenter = document.getElementById("ppt-presenter")?.value?.trim() || "";
 
     try {
       if (btn) btn.disabled = true;
-      if (statusEl) {
-        statusEl.textContent = "⏳ Memuat data PDRB & template asli BRS...";
-      }
+      if (statusEl) statusEl.textContent = "⏳ Memuat data PDRB & template BRS...";
 
-      const key = `${year}_${quarter.replaceAll(" ", "_")}`;
-      const [dataRes, tplRes] = await Promise.all([
-        fetch(`./data/provinsi_${key}.json`),
+      const qNum = qToNum(quarter);
+      const qRom = numToRoman(qNum);
+      const qPrevNum = qNum === 1 ? 4 : qNum - 1;
+      const yPrevQ = qNum === 1 ? year - 1 : year;
+      const qPrevName = { 1: "Triwulan I", 2: "Triwulan II", 3: "Triwulan III", 4: "Triwulan IV" }[qPrevNum];
+
+      const [dNow, dQoq, dYoy, tplRes] = await Promise.all([
+        fetchPeriodData(year, quarter),
+        fetchPeriodData(yPrevQ, qPrevName),
+        fetchPeriodData(year - 1, quarter),
         fetch(TEMPLATE_PATH),
       ]);
 
-      if (!dataRes.ok) {
-        throw new Error(
-          `Data periode ${qlabelShort(quarter)} ${year} tidak ditemukan.`
-        );
-      }
-      if (!tplRes.ok) {
-        throw new Error(`Template tidak ditemukan di ${TEMPLATE_PATH}.`);
-      }
+      if (!dNow) throw new Error(`Data periode ${qlabelShort(quarter)} ${year} tidak ditemukan.`);
+      if (!tplRes.ok) throw new Error(`Template tidak ditemukan di ${TEMPLATE_PATH}.`);
 
-      const d = await dataRes.json();
-      const k = d.kpi || {};
-      const tplBuffer = await tplRes.arrayBuffer();
-      const zip = await JSZip.loadAsync(tplBuffer);
+      const k = dNow.kpi || {};
+      const kQoq = dQoq?.kpi || {};
+      const kYoy = dYoy?.kpi || {};
 
-      const qFull = qlabelFull(quarter);
-      const qUpper = qFull.toUpperCase();
-      const yoyStr = fmtID(k.yoy, 2);
-      const qoqStr = fmtID(k.qoq, 2);
-      const ctcStr = fmtID(k.ctc, 2);
-      const adhbT = toTriliun(k.adhb);
-      const adhkT = toTriliun(k.adhk);
+      const qUpper = `${quarter.toUpperCase()}-${year}`;
+      const tglRilis = releaseNo || `${qlabelShort(quarter)} ${year}`;
 
       const replacements = [
-        ["TRIWULAN III - 2026", `${qUpper} - ${year}`],
-        ["TRIWULAN III-2026", `${qUpper}-${year}`],
-        ["Triwulan III-2026", `${qFull}-${year}`],
-        ["Triwulan III - 2026", `${qFull} - ${year}`],
-        ["Triwulan III 2026", `${qFull} ${year}`],
-        ["Triwulan III Tahun 2026", `${qFull} Tahun ${year}`],
-        ["III-2026", `${qFull.replace("Triwulan ", "")}-${year}`],
-        ["III 2026", `${qFull.replace("Triwulan ", "")} ${year}`],
-        ["4,65%", `${yoyStr}%`],
-        ["4,65", yoyStr],
-        ["3,45%", `${qoqStr}%`],
-        ["3,45", qoqStr],
-        ["4,76%", `${ctcStr}%`],
-        ["4,76", ctcStr],
+        // Periode & Identitas
+        ["{{PERIODE_UPPER}}", qUpper],
+        ["{{PERIODE_FULL}}", `${quarter}-${year}`],
+        ["{{Q_ROM}}", qRom],
+        ["{{TAHUN}}", String(year)],
+        ["{{THN_YOY}}", String(year - 1)],
+        ["{{TGL_RILIS}}", tglRilis],
+        ["{{LABEL_NOW}}", `${quarter} ${year}`],
+        ["{{LABEL_QOQ}}", `${qPrevName} ${yPrevQ}`],
+        ["{{LABEL_YOY}}", `${quarter} ${year - 1}`],
+        ["TRIWULAN III - 2026", `${quarter.toUpperCase()} - ${year}`],
+
+        // Slide 6 (Dengan Migas)
+        ["{{YOY}}", fmtID(k.yoy, 2)],
+        ["{{QOQ}}", fmtID(k.qoq, 2)],
+        ["{{CTC}}", fmtID(k.ctc, 2)],
+        ["{{ADHK_NOW}}", toTriliun(k.adhk)],
+        ["{{ADHB_NOW}}", toTriliun(k.adhb)],
+        ["{{ADHK_QOQ}}", toTriliun(kQoq.adhk)],
+        ["{{ADHB_QOQ}}", toTriliun(kQoq.adhb)],
+        ["{{ADHK_YOY}}", toTriliun(kYoy.adhk)],
+        ["{{ADHB_YOY}}", toTriliun(kYoy.adhb)],
+
+        // Slide 7 (Tanpa Migas — fallback jika JSON belum punya field non-migas)
+        ["{{YOY_NM}}", fmtID(k.yoy_nonmigas ?? k.yoy, 2)],
+        ["{{QOQ_NM}}", fmtID(k.qoq_nonmigas ?? k.qoq, 2)],
+        ["{{ADHK_NM_NOW}}", toTriliun(k.adhk_nonmigas ?? k.adhk)],
+        ["{{ADHB_NM_NOW}}", toTriliun(k.adhb_nonmigas ?? k.adhb)],
+        ["{{ADHK_NM_QOQ}}", toTriliun(kQoq.adhk_nonmigas ?? kQoq.adhk)],
+        ["{{ADHB_NM_QOQ}}", toTriliun(kQoq.adhb_nonmigas ?? kQoq.adhb)],
+        ["{{ADHK_NM_YOY}}", toTriliun(kYoy.adhk_nonmigas ?? kYoy.adhk)],
+        ["{{ADHB_NM_YOY}}", toTriliun(kYoy.adhb_nonmigas ?? kYoy.adhb)],
       ];
 
-      if (adhbT) {
-        replacements.push(["Rp351,08", `Rp${adhbT}`]);
-        replacements.push(["351,08", adhbT]);
-      }
-      if (adhkT) {
-        replacements.push(["Rp159,88", `Rp${adhkT}`]);
-        replacements.push(["159,88", adhkT]);
-      }
-
-      if (Array.isArray(d.sectors) && d.sectors.length > 0) {
-        const topDist = [...d.sectors]
-          .sort((a, b) => (b.distribusi || 0) - (a.distribusi || 0))
-          .slice(0, 3);
-        const topGrowth = [...d.sectors]
-          .sort((a, b) => (b.yoy || -999) - (a.yoy || -999))
-          .slice(0, 3);
-
-        if (topDist.length === 3) {
-          replacements.push(["28,96", fmtID(topDist[0].distribusi, 2)]);
-          replacements.push(["27,74", fmtID(topDist[1].distribusi, 2)]);
-          replacements.push(["19,00", fmtID(topDist[2].distribusi, 2)]);
-        }
-        if (topGrowth.length === 3) {
-          replacements.push(["14,60", fmtID(topGrowth[0].yoy, 2)]);
-          replacements.push(["13,46", fmtID(topGrowth[1].yoy, 2)]);
-          replacements.push(["10,47", fmtID(topGrowth[2].yoy, 2)]);
-          replacements.push([
-            "Penyediaan Akomodasi dan Makan Minum",
-            topGrowth[2].lapangan_usaha,
-          ]);
+      // Slide 9: Top 3 Lapangan Usaha
+      if (Array.isArray(dNow.sectors) && dNow.sectors.length >= 3) {
+        const topDist = [...dNow.sectors].sort((a, b) => (b.distribusi || 0) - (a.distribusi || 0));
+        const topYoy = [...dNow.sectors].sort((a, b) => (b.yoy || -999) - (a.yoy || -999));
+        for (let i = 0; i < 3; i++) {
+          replacements.push([`{{TOP_DIST_${i + 1}_NAMA}}`, topDist[i].lapangan_usaha]);
+          replacements.push([`{{TOP_DIST_${i + 1}_VAL}}`, fmtID(topDist[i].distribusi, 2)]);
+          replacements.push([`{{TOP_YOY_${i + 1}_NAMA}}`, topYoy[i].lapangan_usaha]);
+          replacements.push([`{{TOP_YOY_${i + 1}_VAL}}`, fmtID(topYoy[i].yoy, 2)]);
         }
       }
 
-      if (releaseNo) {
-        replacements.push([
-          "No. 59/11/14/Th. XXVII, 5 November 2026",
-          releaseNo,
-        ]);
-        replacements.push(["5 November 2026", releaseNo]);
+      // Slide 12: Top 3 Pengeluaran
+      const peng = dNow.pengeluaran || dNow.expenditure || [];
+      if (Array.isArray(peng) && peng.length >= 3) {
+        const topPDist = [...peng].sort((a, b) => (b.distribusi || 0) - (a.distribusi || 0));
+        const topPYoy = [...peng].sort((a, b) => (b.yoy || -999) - (a.yoy || -999));
+        for (let i = 0; i < 3; i++) {
+          const namaD = topPDist[i].komponen || topPDist[i].pengeluaran || topPDist[i].name || "-";
+          const namaY = topPYoy[i].komponen || topPYoy[i].pengeluaran || topPYoy[i].name || "-";
+          replacements.push([`{{TOP_PENG_DIST_${i + 1}_NAMA}}`, namaD]);
+          replacements.push([`{{TOP_PENG_DIST_${i + 1}_VAL}}`, fmtID(topPDist[i].distribusi, 2)]);
+          replacements.push([`{{TOP_PENG_YOY_${i + 1}_NAMA}}`, namaY]);
+          replacements.push([`{{TOP_PENG_YOY_${i + 1}_VAL}}`, fmtID(topPYoy[i].yoy, 2)]);
+        }
       }
+
       if (presenter) {
         replacements.push(["Dr. Asep Riyadi, S.Si, M.M.", presenter]);
       }
 
-      if (statusEl) {
-        statusEl.textContent = "⏳ Menyuntikkan angka ke slide & grafik...";
-      }
+      if (statusEl) statusEl.textContent = "⏳ Menyuntikkan data ke slide & grafik...";
+      const zip = await JSZip.loadAsync(await tplRes.arrayBuffer());
 
-      const slideFiles = Object.keys(zip.files).filter((path) =>
-        /^ppt\/slides\/slide\d+\.xml$/.test(path)
+      const slideFiles = Object.keys(zip.files).filter((p) =>
+        /^ppt\/slides\/slide\d+\.xml$/.test(p)
       );
       for (const path of slideFiles) {
-        const xmlContent = await zip.file(path).async("string");
-        const updatedXml = replaceAllInXml(xmlContent, replacements);
-        zip.file(path, updatedXml);
+        const xml = await zip.file(path).async("string");
+        zip.file(path, replaceAllInXml(xml, replacements));
       }
 
-      await updateChartsInZip(zip, d);
+      await updateChartsInZip(zip, dNow, year, qNum);
+
+      // Ganti placeholder di dalam file chart XML juga (mis. label sumbu Slide 6 & 7)
+      const chartFiles = Object.keys(zip.files).filter((p) =>
+        /^ppt\/charts\/chart\d+\.xml$/.test(p)
+      );
+      for (const path of chartFiles) {
+        const xml = await zip.file(path).async("string");
+        zip.file(path, replaceAllInXml(xml, replacements));
+      }
 
       const blob = await zip.generateAsync({
         type: "blob",
@@ -291,9 +337,7 @@
       a.remove();
       URL.revokeObjectURL(url);
 
-      if (statusEl) {
-        statusEl.textContent = `✅ Berhasil mengunduh ${outName}!`;
-      }
+      if (statusEl) statusEl.textContent = `✅ Berhasil mengunduh ${outName}!`;
     } catch (err) {
       if (statusEl) statusEl.textContent = `❌ Gagal: ${err.message}`;
     } finally {
