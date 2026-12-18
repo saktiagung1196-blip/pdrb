@@ -2,12 +2,6 @@
  * Generator Bahan Tayang BRS (.pptx) — Mode Direct Replace (JSZip) v3
  * Mempertahankan 100% desain, logo, layout, font, dan warna dari template asli:
  * docs/template/brs_template.pptx
- *
- * Fitur:
- * - Ganti periode, nomor rilis, nama penyaji
- * - Ganti angka KPI utama (Slide 6) termasuk teks yang terpecah tag <a:t>
- * - Ganti teks Top 3 Kontributor & Top 3 Pertumbuhan (Slide 9)
- * - Auto-update angka grafik batang Distribusi & Pertumbuhan 17 Lapangan Usaha di ppt/charts/chart*.xml
  */
 (function () {
   "use strict";
@@ -72,7 +66,6 @@
     for (const path of chartFiles) {
       let xml = await zip.file(path).async("string");
 
-      // Deteksi apakah chart ini adalah grafik Lapangan Usaha
       if (!xml.includes("Industri Pengolahan") || !xml.includes("Pertanian")) {
         continue;
       }
@@ -140,6 +133,10 @@
       yearSel.addEventListener("change", updateQuarters);
       updateQuarters();
     } catch (e) {
+      const statusEl = document.getElementById("ppt-status");
+      if (statusEl) {
+        statusEl.textContent = "❌ Gagal memuat daftar periode: " + e.message;
+      }
       console.warn("Gagal memuat meta.json untuk Generator PPT:", e);
     }
 
@@ -203,18 +200,14 @@
       const adhkT = toTriliun(k.adhk);
 
       const replacements = [
-        // Periode lengkap
         ["TRIWULAN III - 2026", `${qUpper} - ${year}`],
         ["TRIWULAN III-2026", `${qUpper}-${year}`],
         ["Triwulan III-2026", `${qFull}-${year}`],
         ["Triwulan III - 2026", `${qFull} - ${year}`],
         ["Triwulan III 2026", `${qFull} ${year}`],
         ["Triwulan III Tahun 2026", `${qFull} Tahun ${year}`],
-        // Fallback jika "Triwulan" dan "III-2026" terpecah di XML
         ["III-2026", `${qFull.replace("Triwulan ", "")}-${year}`],
         ["III 2026", `${qFull.replace("Triwulan ", "")} ${year}`],
-
-        // Angka KPI Dengan Migas (tanpa % supaya lingkaran oval ikut berubah)
         ["4,65%", `${yoyStr}%`],
         ["4,65", yoyStr],
         ["3,45%", `${qoqStr}%`],
@@ -232,7 +225,6 @@
         replacements.push(["159,88", adhkT]);
       }
 
-      // Top 3 Kontributor & Top 3 Pertumbuhan YoY (Slide 9)
       if (Array.isArray(d.sectors) && d.sectors.length > 0) {
         const topDist = [...d.sectors]
           .sort((a, b) => (b.distribusi || 0) - (a.distribusi || 0))
@@ -249,4 +241,69 @@
         if (topGrowth.length === 3) {
           replacements.push(["14,60", fmtID(topGrowth[0].yoy, 2)]);
           replacements.push(["13,46", fmtID(topGrowth[1].yoy, 2)]);
-          replacements.push(["10,47", fmtID(topGrowth[2].yoy
+          replacements.push(["10,47", fmtID(topGrowth[2].yoy, 2)]);
+          replacements.push([
+            "Penyediaan Akomodasi dan Makan Minum",
+            topGrowth[2].lapangan_usaha,
+          ]);
+        }
+      }
+
+      if (releaseNo) {
+        replacements.push([
+          "No. 59/11/14/Th. XXVII, 5 November 2026",
+          releaseNo,
+        ]);
+        replacements.push(["5 November 2026", releaseNo]);
+      }
+      if (presenter) {
+        replacements.push(["Dr. Asep Riyadi, S.Si, M.M.", presenter]);
+      }
+
+      if (statusEl) {
+        statusEl.textContent = "⏳ Menyuntikkan angka ke slide & grafik...";
+      }
+
+      const slideFiles = Object.keys(zip.files).filter((path) =>
+        /^ppt\/slides\/slide\d+\.xml$/.test(path)
+      );
+      for (const path of slideFiles) {
+        const xmlContent = await zip.file(path).async("string");
+        const updatedXml = replaceAllInXml(xmlContent, replacements);
+        zip.file(path, updatedXml);
+      }
+
+      await updateChartsInZip(zip, d);
+
+      const blob = await zip.generateAsync({
+        type: "blob",
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      });
+
+      const outName = `Bahan_Tayang_PDRB_Riau_${year}_${qlabelShort(quarter).replaceAll(" ", "_")}.pptx`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = outName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+
+      if (statusEl) {
+        statusEl.textContent = `✅ Berhasil mengunduh ${outName}!`;
+      }
+    } catch (err) {
+      if (statusEl) statusEl.textContent = `❌ Gagal: ${err.message}`;
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initPptGenerator);
+  } else {
+    initPptGenerator();
+  }
+})();
