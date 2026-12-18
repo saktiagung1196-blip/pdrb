@@ -1,5 +1,5 @@
 /**
- * Generator Bahan Tayang BRS (.pptx) — Mode Placeholder Injection v5 (JSZip)
+ * Generator Bahan Tayang BRS (.pptx) — Mode Placeholder Injection v6 (JSZip)
  * Bekerja dengan template: docs/template/brs_template.pptx
  */
 (function () {
@@ -112,8 +112,91 @@
     return updated;
   }
 
-  // Perbarui semua grafik (Slide 8, Slide 9, Slide 11, Slide 12, Slide 14)
-  async function updateChartsInZip(zip, d, targetYear, targetQNum) {
+  // Perbarui semua grafik (Slide 8, 9, 11, 12, 14)
+  async function updateChartsInZip(
+    zip,
+    d,
+    dQoq,
+    dYoy,
+    targetYear,
+    targetQNum,
+    quarter,
+    qPrevName,
+    yPrevQ
+  ) {
+    const setPt = (serBlock, idx, val) =>
+      serBlock.replace(
+        new RegExp(
+          `(<c:val>[\\s\\S]*?<c:pt idx="${idx}">[\\s\\S]*?<c:v>)[^<]+(<\\/c:v>)`
+        ),
+        `$1${val}$2`
+      );
+
+    const update3Labels = (xml, lbl0, lbl1, lbl2) =>
+      xml
+        .replace(
+          /(<c:cat>[\s\S]*?<c:pt idx="0">[\s\S]*?<c:v>)[^<]+(<\/c:v>)/g,
+          `$1${lbl0}$2`
+        )
+        .replace(
+          /(<c:cat>[\s\S]*?<c:pt idx="1">[\s\S]*?<c:v>)[^<]+(<\/c:v>)/g,
+          `$1${lbl1}$2`
+        )
+        .replace(
+          /(<c:cat>[\s\S]*?<c:pt idx="2">[\s\S]*?<c:v>)[^<]+(<\/c:v>)/g,
+          `$1${lbl2}$2`
+        );
+
+    const buildSogLuMap = (dataObj) => {
+      const arr = Array.isArray(dataObj?.sog?.["Y-on-Y"])
+        ? dataObj.sog["Y-on-Y"]
+        : [];
+      if (!arr.length) return null;
+      const m = {};
+      let lainnya = 0;
+      for (const item of arr) {
+        const nm = String(item.lapangan_usaha || "").toLowerCase();
+        const val = Number(item.source_growth || 0);
+        if (nm.includes("pertanian")) m["pertanian"] = val;
+        else if (nm.includes("pertambangan")) m["pertambangan"] = val;
+        else if (nm.includes("industri pengolahan"))
+          m["industri pengolahan"] = val;
+        else if (nm.includes("konstruksi")) m["konstruksi"] = val;
+        else if (nm.includes("perdagangan")) m["perdagangan"] = val;
+        else lainnya += val;
+      }
+      m["lainnya"] = lainnya;
+      return m;
+    };
+
+    const buildSogPengMap = (dataObj) => {
+      const arr = Array.isArray(dataObj?.pengeluaran?.sog?.["Y-on-Y"])
+        ? dataObj.pengeluaran.sog["Y-on-Y"]
+        : [];
+      if (!arr.length) return null;
+      const m = {};
+      let lainnya = 0;
+      for (const item of arr) {
+        const nm = String(item.lapangan_usaha || "").toLowerCase();
+        const val = Number(item.source_growth || 0);
+        if (nm.includes("rumah tangga")) m["rumahtangga"] = val;
+        else if (nm.includes("pemerintah")) m["pemerintah"] = val;
+        else if (
+          nm.includes("pembentukan modal tetap bruto") ||
+          nm.includes("pmtb")
+        )
+          m["pmtb"] = val;
+        else if (nm.includes("ekspor luar negeri")) m["ekspor"] = val;
+        else lainnya += val;
+      }
+      m["lainnya"] = lainnya;
+      return m;
+    };
+
+    const lblYoy = `${quarter} ${targetYear - 1}`;
+    const lblQoq = `${qPrevName} ${yPrevQ}`;
+    const lblNow = `${quarter} ${targetYear}`;
+
     const chartFiles = Object.keys(zip.files).filter((p) =>
       /^ppt\/charts\/chart\d+\.xml$/.test(p)
     );
@@ -135,7 +218,9 @@
             .trim()
             .toLowerCase(),
           dist:
-            p.distribusi != null ? Number(Math.abs(p.distribusi).toFixed(2)) : 0,
+            p.distribusi != null
+              ? Number(Math.abs(p.distribusi).toFixed(2))
+              : 0,
           yoy: p.yoy != null ? Number(p.yoy.toFixed(2)) : 0,
         }))
       : [];
@@ -218,68 +303,48 @@
         }
       }
 
-      // 4. Perbarui grafik batang Sumber Pertumbuhan (SoG) Lapangan Usaha (Slide 11)
+      // 4. Perbarui grafik batang Sumber Pertumbuhan (SoG) Lapangan Usaha (Slide 11) — 3 batang
       if (
         xml.includes("Industri Pengolahan") &&
         xml.includes("Konstruksi") &&
         xml.includes("Lainnya") &&
         Array.isArray(d.sog?.["Y-on-Y"])
       ) {
-        const sogMap = {};
-        let lainnyaSum = 0;
-        for (const item of d.sog["Y-on-Y"]) {
-          const nm = String(item.lapangan_usaha || "").toLowerCase();
-          const val = Number(item.source_growth || 0);
-          if (nm.includes("pertanian")) sogMap["pertanian"] = val;
-          else if (nm.includes("pertambangan")) sogMap["pertambangan"] = val;
-          else if (nm.includes("industri pengolahan"))
-            sogMap["industri pengolahan"] = val;
-          else if (nm.includes("konstruksi")) sogMap["konstruksi"] = val;
-          else if (nm.includes("perdagangan")) sogMap["perdagangan"] = val;
-          else lainnyaSum += val;
-        }
-        sogMap["lainnya"] = lainnyaSum;
-
+        const maps = [
+          buildSogLuMap(dYoy),
+          buildSogLuMap(dQoq),
+          buildSogLuMap(d),
+        ];
+        xml = update3Labels(xml, lblYoy, lblQoq, lblNow);
         xml = xml.replace(/<c:ser>[\s\S]*?<\/c:ser>/g, (serBlock) => {
           const txMatch = serBlock.match(
             /<c:tx>[\s\S]*?<c:v>([^<]+)<\/c:v>[\s\S]*?<\/c:tx>/
           );
           if (!txMatch) return serBlock;
           const label = txMatch[1].trim().toLowerCase();
-          const matchedKey = Object.keys(sogMap).find((k) => label.includes(k));
-          if (!matchedKey) return serBlock;
-          const newVal = sogMap[matchedKey].toFixed(2);
-          return serBlock.replace(
-            /(<c:val>[\s\S]*?<c:pt idx="2">[\s\S]*?<c:v>)[^<]+(<\/c:v>)/,
-            `$1${newVal}$2`
-          );
+          let updated = serBlock;
+          maps.forEach((mp, i) => {
+            if (!mp) return;
+            const key = Object.keys(mp).find((k) => label.includes(k));
+            if (key) updated = setPt(updated, i, mp[key].toFixed(2));
+          });
+          return updated;
         });
       }
 
-      // 5. Perbarui grafik batang Sumber Pertumbuhan (SoG) Pengeluaran (Slide 14)
+      // 5. Perbarui grafik batang Sumber Pertumbuhan (SoG) Pengeluaran (Slide 14) — 3 batang
       if (
         (xml.includes("Ekspor ke LN") || xml.includes("Ekspor Luar Negeri")) &&
         xml.includes("PMTB") &&
         xml.includes("Lainnya") &&
         Array.isArray(d.pengeluaran?.sog?.["Y-on-Y"])
       ) {
-        const sogPengMap = {};
-        let lainnyaSum = 0;
-        for (const item of d.pengeluaran.sog["Y-on-Y"]) {
-          const nm = String(item.lapangan_usaha || "").toLowerCase();
-          const val = Number(item.source_growth || 0);
-          if (nm.includes("rumah tangga")) sogPengMap["rumahtangga"] = val;
-          else if (nm.includes("pemerintah")) sogPengMap["pemerintah"] = val;
-          else if (
-            nm.includes("pembentukan modal tetap bruto") ||
-            nm.includes("pmtb")
-          )
-            sogPengMap["pmtb"] = val;
-          else if (nm.includes("ekspor luar negeri")) sogPengMap["ekspor"] = val;
-          else lainnyaSum += val;
-        }
-        sogPengMap["lainnya"] = lainnyaSum;
-
+        const maps = [
+          buildSogPengMap(dYoy),
+          buildSogPengMap(dQoq),
+          buildSogPengMap(d),
+        ];
+        xml = update3Labels(xml, lblYoy, lblQoq, lblNow);
         xml = xml.replace(/<c:ser>[\s\S]*?<\/c:ser>/g, (serBlock) => {
           const txMatch = serBlock.match(
             /<c:tx>[\s\S]*?<c:v>([^<]+)<\/c:v>[\s\S]*?<\/c:tx>/
@@ -294,12 +359,13 @@
           else if (label.includes("ekspor")) matchedKey = "ekspor";
           else if (label.includes("lainnya")) matchedKey = "lainnya";
           if (!matchedKey) return serBlock;
-
-          const newVal = sogPengMap[matchedKey].toFixed(2);
-          return serBlock.replace(
-            /(<c:val>[\s\S]*?<c:pt idx="2">[\s\S]*?<c:v>)[^<]+(<\/c:v>)/,
-            `$1${newVal}$2`
-          );
+          let updated = serBlock;
+          maps.forEach((mp, i) => {
+            if (mp && mp[matchedKey] != null) {
+              updated = setPt(updated, i, mp[matchedKey].toFixed(2));
+            }
+          });
+          return updated;
         });
       }
 
@@ -550,10 +616,7 @@
           .trim();
         replacements.push(["{{SOG_TOP_NAMA}}", cleanSogName]);
         replacements.push(["{{SOG_TOP_VAL}}", fmtID(topSog.source_growth, 2)]);
-        replacements.push([
-          "sebesar 1,82%",
-          `sebesar ${fmtID(topSog.source_growth, 2)}%`,
-        ]);
+        replacements.push(["1,82", fmtID(topSog.source_growth, 2)]);
       }
 
       // Slide 14: Sumber Pertumbuhan (SoG) Tertinggi Menurut Pengeluaran (y-on-y)
@@ -574,10 +637,7 @@
           "{{SOG_PENG_TOP_VAL}}",
           fmtID(topSogPeng.source_growth, 2),
         ]);
-        replacements.push([
-          "sebesar 3,22%",
-          `sebesar ${fmtID(topSogPeng.source_growth, 2)}%`,
-        ]);
+        replacements.push(["3,22", fmtID(topSogPeng.source_growth, 2)]);
       }
 
       if (presenter) {
@@ -596,9 +656,18 @@
         zip.file(path, replaceAllInXml(xml, replacements));
       }
 
-      await updateChartsInZip(zip, dNow, year, qNum);
+      await updateChartsInZip(
+        zip,
+        dNow,
+        dQoq,
+        dYoy,
+        year,
+        qNum,
+        quarter,
+        qPrevName,
+        yPrevQ
+      );
 
-      // Ganti placeholder di dalam file chart XML juga (mis. label sumbu Slide 6, 7, 11, 14)
       const chartFiles = Object.keys(zip.files).filter((p) =>
         /^ppt\/charts\/chart\d+\.xml$/.test(p)
       );
