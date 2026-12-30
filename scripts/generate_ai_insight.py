@@ -1,6 +1,7 @@
+import glob
 import json
 import os
-import glob
+import time
 from pathlib import Path
 from google import genai
 
@@ -13,7 +14,6 @@ def load_existing():
     return {}
 
 def build_prompt(period_key, data_json):
-    # Potong/ringkas payload jika terlalu besar agar hemat token
     sample = json.dumps(data_json, ensure_ascii=False)[:14000]
     return f"""
 Anda adalah analis ekonomi makro BPS Provinsi Riau.
@@ -32,6 +32,21 @@ Data JSON:
 {sample}
 """.strip()
 
+def generate_with_retry(client, prompt, retries=3, delay=15):
+    for attempt in range(retries):
+        try:
+            return client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=prompt,
+            )
+        except Exception as e:
+            msg = str(e)
+            if ("503" in msg or "UNAVAILABLE" in msg) and attempt < retries - 1:
+                print(f"Server sibuk (503), percobaan {attempt + 1}/{retries} gagal. Coba ulang dalam {delay} detik...")
+                time.sleep(delay)
+                continue
+            raise
+
 def main():
     api_key = os.environ["GEMINI_API_KEY"]
     client = genai.Client(api_key=api_key)
@@ -40,18 +55,14 @@ def main():
     json_files = sorted(glob.glob(str(DATA_DIR / "provinsi_*.json")))
 
     for fp in json_files:
-        period_key = Path(fp).stem  # contoh: provinsi_2026_Q2
-        # Skip jika periode ini sudah pernah digenerate agar hemat kuota
+        period_key = Path(fp).stem
         if period_key in insights:
             continue
 
         data_json = json.loads(Path(fp).read_text(encoding="utf-8"))
         prompt = build_prompt(period_key, data_json)
 
-        resp = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=prompt,
-        )
+        resp = generate_with_retry(client, prompt)
         raw = resp.text.strip().removeprefix("```json").removesuffix("```").strip()
         insights[period_key] = json.loads(raw)
         print(f"Generated insight for {period_key}")
