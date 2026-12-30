@@ -762,17 +762,52 @@
   <script src="./js/ppt-generator.js?v=3"></script>
   <script src="./js/brs-generator.js"></script>
   <script>
-    async function loadAiInsight(periodKey) {
+    let _aiInsightCache = null;
+
+    function normalizePeriodKey(year, quarter) {
+      const qStr = String(quarter || "").toUpperCase().trim();
+      const mapQ = {
+        "1": "Q1", "Q1": "Q1", "TW I": "Q1", "TRIWULAN I": "Q1", "I": "Q1",
+        "2": "Q2", "Q2": "Q2", "TW II": "Q2", "TRIWULAN II": "Q2", "II": "Q2",
+        "3": "Q3", "Q3": "Q3", "TW III": "Q3", "TRIWULAN III": "Q3", "III": "Q3",
+        "4": "Q4", "Q4": "Q4", "TW IV": "Q4", "TRIWULAN IV": "Q4", "IV": "Q4"
+      };
+      const qNorm = mapQ[qStr] || qStr.replace(/^TW\s*/i, "Q");
+      return `provinsi_${year}_${qNorm}`;
+    }
+
+    async function loadAiInsight(year, quarter) {
       const el = document.getElementById("ai-insight-content");
       if (!el) return;
+
       try {
-        const res = await fetch("./data/ai_insight.json");
-        const all = await res.json();
-        const item = all[periodKey] || Object.values(all).at(-1);
+        if (!_aiInsightCache) {
+          const res = await fetch("./data/ai_insight.json?t=" + Date.now());
+          _aiInsightCache = await res.json();
+        }
+        const all = _aiInsightCache;
+        const keys = Object.keys(all);
+
+        let item = null;
+        if (year && quarter) {
+          const targetNorm = normalizePeriodKey(year, quarter);
+          // 1. Cari kecocokan persis
+          item = all[targetNorm];
+          // 2. Jika belum ketemu, cari kunci yang mengandung tahun & angka triwulan yang sama
+          if (!item) {
+            const qNum = targetNorm.slice(-1);
+            const matchedKey = keys.find(k => k.includes(String(year)) && k.endsWith(qNum));
+            if (matchedKey) item = all[matchedKey];
+          }
+        } else if (keys.length > 0) {
+          item = all[keys[keys.length - 1]];
+        }
+
         if (!item) {
-          el.innerHTML = "Belum ada analisis AI untuk periode ini.";
+          el.innerHTML = `<em>Analisis AI untuk periode ${year} ${quarter} belum tersedia.</em>`;
           return;
         }
+
         el.innerHTML = `
           <p style="margin:0 0 8px 0;font-weight:600;color:#0f172a;">${item.headline}</p>
           <ul style="margin:0;padding-left:18px;">
@@ -788,13 +823,19 @@
     }
 
     document.addEventListener("DOMContentLoaded", () => {
-      loadAiInsight("");
-      // Ikut berubah otomatis saat filter tahun/triwulan diganti
       const yearEl = document.getElementById("year");
       const qEl = document.getElementById("quarter");
+
       const syncAi = () => {
-        if (yearEl && qEl) loadAiInsight(`provinsi_${yearEl.value}_${qEl.value}`);
+        if (yearEl && qEl && yearEl.value && qEl.value) {
+          loadAiInsight(yearEl.value, qEl.value);
+        } else {
+          loadAiInsight("", "");
+        }
       };
+
+      // Tunggu sebentar agar app.js selesai mengisi opsi dropdown tahun & triwulan
+      setTimeout(syncAi, 600);
       if (yearEl) yearEl.addEventListener("change", syncAi);
       if (qEl) qEl.addEventListener("change", syncAi);
     });
